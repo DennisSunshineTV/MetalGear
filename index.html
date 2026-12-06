@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="description" content="ABYSSAL: THE LOST SIGNAL · Kapitel 1: The Silent Station. Ein 3D-Action-Adventure in der Tiefsee, direkt im Browser.">
+<title>ABYSSAL: THE LOST SIGNAL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23041014'/%3E%3Cpath d='M9 34h10l5-12 8 22 6-16 4 6h13' fill='none' stroke='%235ff7e8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Oxanium:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#020608;overflow:hidden}
+  #loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+    background:radial-gradient(ellipse at 50% 60%,#0a2a31 0%,#041014 45%,#010405 100%);color:#cfe9ee;font:500 15px Barlow,system-ui,sans-serif;transition:opacity .8s ease}
+  #loading.done{opacity:0;pointer-events:none}
+  .ld-logo{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .ld-logo span{font:800 clamp(40px,8vw,84px)/1 Oxanium,system-ui,sans-serif;letter-spacing:.12em;color:#e6fbfd;text-shadow:0 0 28px rgba(95,247,232,.35)}
+  .ld-logo small{font:600 clamp(12px,2vw,16px) Oxanium,system-ui,sans-serif;letter-spacing:.5em;color:#5ff7e8}
+  .ld-bar{width:min(360px,70vw);height:3px;background:rgba(95,247,232,.15);border-radius:2px;overflow:hidden}
+  .ld-bar i{display:block;height:100%;width:0;background:#5ff7e8;box-shadow:0 0 12px #5ff7e8;transition:width .25s ease}
+  #load-text{min-height:1.4em;color:#8fb2b8;text-align:center;max-width:80vw}
+  #load-text.err{color:#ff8a7a}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="loading">
+  <div class="ld-logo"><span>ABYSSAL</span><small>THE LOST SIGNAL</small></div>
+  <div class="ld-bar"><i id="load-bar"></i></div>
+  <div id="load-text">Verbindung zur Meridian wird aufgebaut …</div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

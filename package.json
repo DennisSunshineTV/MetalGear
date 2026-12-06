@@ -1,0 +1,19 @@
+{
+  "name": "abyssal-the-lost-signal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ABYSSAL: THE LOST SIGNAL – 3D-Action-Adventure im Browser (Kapitel 1: The Silent Station)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:single": "vite build && node scripts/inline-build.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
