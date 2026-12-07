@@ -292,6 +292,22 @@ const ITEM_LOOK = {
     mesh(GB, M.rubber, 0.1, 0.13, 0.14, 0, 0.06, -0.12, g);
     return g;
   },
+  dosimeter(M) {
+    const g = new THREE.Group();
+    mesh(GB, M.paintYellow, 0.14, 0.22, 0.06, 0, 0.11, 0, g);
+    mesh(GB, emissive(0x7dff5a, 2.2), 0.09, 0.06, 0.005, 0, 0.15, 0.032, g, false);
+    mesh(GB, M.metalDark, 0.08, 0.03, 0.065, 0, 0.235, 0, g);
+    mesh(GB, M.rubber, 0.03, 0.03, 0.01, 0, 0.06, 0.032, g);
+    return g;
+  },
+  corecard(M) {
+    const g = new THREE.Group();
+    const m = mesh(GB, M.paintOrange, 0.2, 0.012, 0.13, 0, 0.01, 0, g);
+    m.rotation.y = -0.3;
+    const s = mesh(GB, emissive(0xff7a3a, 2), 0.18, 0.004, 0.03, 0, 0.018, 0.02, g, false);
+    s.rotation.y = -0.3;
+    return g;
+  },
 };
 
 export class Pickup extends Entity {
@@ -1360,6 +1376,7 @@ export class Trigger extends Entity {
   update() {
     const f = this.flags, key = 'trig_' + this.id;
     if (this.spec.once && f[key]) return;
+    if (this.spec.minCh && (f.chapter || 1) < this.spec.minCh) return;
     const p = this.game.player;
     if (p.floor !== this.floor || p.dead) return;
     const [x0, z0, x1, z1] = this.rect;

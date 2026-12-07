@@ -5,6 +5,14 @@ import { POWER } from './mission.js';
 import { UNDER_Y } from '../ch2/layout.js';
 import { CH1_DONE, CH2_DONE } from '../ch2/hooks.js';
 
+/** Stand nach Kapitel 3 (ohne Entscheidungen), falls Kapitel 4 direkt gestartet wird. */
+export const CH3_DONE = {
+  nereusChecked: true, tubeOpen: true, habVisited: true, habPowerSet: true, habMed: true, habDoors: true, habRadio: true, habBattery: true,
+  picked_battery: true, found_okafor: true, found_larsen: true, found_mbeki: true, found_brandt: true, found_castell: true,
+  read_note_wrenDiary: true, radioSolved: true, podsOpen: true, ch3Done: true, saidCrewThree: true, saidAllFound: true, saidMedRead: true, saidWrenDiary: true,
+  trig_habArrive: true, trig_messEnter: true, trig_quartersEnter: true, trig_recEnter: true, trig_medEnter: true, trig_techEnter: true, trig_coldEnter: true, trig_podsEnter: true,
+};
+
 const once = (g, flag, dlg) => { if (!g.flags[flag]) { g.flags[flag] = true; g.dialogue(dlg); return true; } return false; };
 const found = (f) => CREW_IDS.filter((id) => f['found_' + id]).length;
 
@@ -175,7 +183,7 @@ export function tick(g, dt) {
   const f = g.flags, p = g.player;
   g.trackerState = null;
   g.crewChase = false;
-  if ((f.chapter || 1) < 3) return;
+  if ((f.chapter || 1) !== 3) return;
   g.crewChase = p.floor === 3 && (g.crew || []).some((e) => e.state === 'chase');
   if (g.hasItem('tracker') && (p.floor === 3 || p.floor === 2) && !g.inFinale && !p.dead) {
     let best = null, bd = Infinity, left = 0;

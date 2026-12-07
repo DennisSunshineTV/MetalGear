@@ -1,12 +1,14 @@
 # ABYSSAL: THE LOST SIGNAL
 
-**Kapitel 1 · The Silent Station**, **Kapitel 2 · Beneath the Surface** und **Kapitel 3 · Lost Personnel.**
+**Kapitel 1 · The Silent Station**, **Kapitel 2 · Beneath the Surface**, **Kapitel 3 · Lost Personnel** und
+**Kapitel 4 · The Energy Core.**
 Ein 3D-Action-Adventure in der Tiefsee, das direkt im Browser läuft.
 
 2041. Die Forschungsstation Nereid-9 im Nordatlantik schweigt seit neunzehn Tagen. Als Expeditionstechnikerin
 Dr. Sera Voss tauchst du hinab, gehst durch die verlassene Station und sicherst drei Datenfragmente, die erklären, was dort
 geschehen ist. In Kapitel 2 steigst du durch einen Wartungsschacht ins Unterdeck und findest heraus, wohin die Besatzung
 verschwunden ist. In Kapitel 3 fährst du mit der Transferröhre ins Wohnmodul Thetis und suchst die Besatzung.
+In Kapitel 4 läuft der Reaktor plötzlich wieder, und du steigst durch den Kernschacht zur Kernebene hinab.
 
 Jedes Kapitel schließt nahtlos an das vorige an („Weiter: Kapitel …“ auf dem Abschlussbildschirm). Über „Kapitel wählen“
 im Hauptmenü lässt sich jedes Kapitel auch direkt starten, dann mit dem Stand nach den vorigen Kapiteln.
@@ -85,6 +87,20 @@ Grafikqualität, Lautstärken, Mausempfindlichkeit und Sprachausgabe stellst du 
   schafft Reserve), und mit drei Rumpfantennen einen Notsender anpeilen.
 - **Entscheidungen:** Wie die Besatzung behandelt wird und ob Tomas Wren mit der Rettungskapsel aufsteigen darf.
 
+## Inhalt von Kapitel 4
+
+- **Bereiche:** Die Reaktorhalle der Energieanlage, wo die Besatzung den Reaktor umringt, und die Kernebene 26 m unter
+  der Station: Kernschacht, Ringgang, Kernkammer mit der offenen Grube, Kühlmittelhalle, Stabantrieb, Relaisraum
+  und der Schutzraum des Chefingenieurs.
+- **Neues Werkzeug:** Das Dosimeter misst die Strahlendosis. Nahe am Kern steigt sie schnell, außerhalb klingt sie ab.
+  Bei voller Dosis ist das Spiel verloren.
+- **Gefahren:** Die Besatzung am Reaktor bemerkt dich bei Licht und Lärm. In der Kühlmittelhalle schießt im Takt Heißdampf
+  aus den Bodengittern, bis der Kreislauf wieder läuft.
+- **Rätsel:** Vier Ventile nach dem Schema der Pumpensteuerung stellen und fünf Steuerstäbe so fahren, dass der
+  Neutronenfluss in jedem Sektor im grünen Band liegt. Ein Stab bremst den eigenen Sektor stark und die Nachbarn schwach,
+  einer ist verkeilt.
+- **Entscheidungen:** Was mit dem Fernzugriff „Phase drei“ geschieht und was aus dem Reaktor und Leitung K wird.
+
 Geplant sind 12 Kapitel und drei mögliche Enden.
 
 ## Technik
@@ -110,9 +126,12 @@ src/
                         Ablauf, Folgen der Entscheidungen, Start und Finale (hooks)
   chapters/ch3/         Kapitel 3: Wohnmodul und Transferröhre (layout), Ziele (mission), Texte und
                         Entscheidungen (story), Tracker, Strom, Peilung, Start und Finale (hooks)
+  chapters/ch4/         Kapitel 4: Kernebene und Reaktorhalle (layout), Ziele und Reaktorlast (mission), Texte und
+                        Entscheidungen (story), Dampf, Ventile, Figuren, Besatzung am Reaktor (entities),
+                        Strahlung, Pumpen, Steuerstäbe, Start und Finale (hooks)
 scripts/inline-build.mjs  baut die Einzeldatei-Version
 ```
 
 Ein neues Kapitel bekommt einen eigenen Ordner unter `src/chapters/`. Alle Kapitel teilen sich eine Welt:
-Neue Bereiche kommen als weitere Ebene hinzu (das Unterdeck ist Ebene 2, das Wohnmodul Ebene 3), damit Spielstand, Inventar und
+Neue Bereiche kommen als weitere Ebene hinzu (das Unterdeck ist Ebene 2, das Wohnmodul Ebene 3, die Kernebene Ebene 4), damit Spielstand, Inventar und
 Entscheidungen ohne Umweg erhalten bleiben.

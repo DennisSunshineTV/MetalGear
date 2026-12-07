@@ -12,6 +12,8 @@ import { UNDER_Y } from '../chapters/ch2/layout.js';
 import * as ch2 from '../chapters/ch2/hooks.js';
 import { HAB_Y } from '../chapters/ch3/layout.js';
 import * as ch3 from '../chapters/ch3/hooks.js';
+import { CORE_Y, REACTOR, CORE } from '../chapters/ch4/layout.js';
+import * as ch4 from '../chapters/ch4/hooks.js';
 import { Player, CameraRig } from './player.js';
 import { createEntities } from './entities.js';
 import './crew.js';
@@ -32,6 +34,11 @@ const ENV = {
   hab: { fog: 0x05080a, dens: 0.02, sky: 0x1a2a30, gnd: 0x050607, hemi: 0.24, snow: 0.05 },
   habLit: { fog: 0x0b0f11, dens: 0.01, sky: 0x506670, gnd: 0x0d0d0d, hemi: 0.62, snow: 0.04 },
   cold: { fog: 0x0c1820, dens: 0.034, sky: 0x5a8aa0, gnd: 0x0a1014, hemi: 0.5, snow: 0.3 },
+  core: { fog: 0x0b0807, dens: 0.017, sky: 0x5a4038, gnd: 0x0a0707, hemi: 0.5, snow: 0.05 },
+  coreDark: { fog: 0x050607, dens: 0.02, sky: 0x2a2e32, gnd: 0x050505, hemi: 0.3, snow: 0.04 },
+  coreRoom: { fog: 0x061214, dens: 0.016, sky: 0x2f7a7c, gnd: 0x061010, hemi: 0.6, snow: 0.14 },
+  steam: { fog: 0x1a1e20, dens: 0.04, sky: 0x66767c, gnd: 0x0c0e0f, hemi: 0.6, snow: 0.35 },
+  shelter: { fog: 0x0d0b09, dens: 0.012, sky: 0x6a5a48, gnd: 0x0c0a08, hemi: 0.55, snow: 0.03 },
 };
 
 const DEATH = {
@@ -41,6 +48,8 @@ const DEATH = {
   o2: 'Dein Sauerstoff ist aufgebraucht.',
   pressure: 'Der Wasserstrahl aus dem Rumpfriss hat dich niedergerissen. Bei über 300 bar hält kein Anzug lange stand.',
   trance: 'Die Besatzung hat dich überwältigt. In ihren Augen war nichts mehr von ihnen selbst.',
+  steam: 'Heißdampf aus dem Kühlkreislauf. Bei über zweihundert Grad hält kein Anzug lange stand.',
+  radiation: 'Die Strahlung am Kern war zu stark. Dein Dosimeter hat bis zuletzt gewarnt.',
 };
 
 function packBits(arr) {
@@ -126,6 +135,7 @@ export class Game {
     const { M, env } = createMaterialLibrary(this.renderer.renderer);
     M.lampDeck = M.lampMain.clone();
     M.lampHab = M.lampMain.clone();
+    M.lampCore = M.lampMain.clone();
     this.M = M;
     const scene = new THREE.Scene();
     scene.environment = env;
@@ -156,6 +166,7 @@ export class Game {
     this.explored = this.world.floors.map(() => new Uint8Array(W * H));
     ch2.attach(this);
     ch3.attach(this);
+    ch4.attach(this);
     this.flashAnchor = this.pool.add({ x: 0, y: -999, z: 0, color: 0xeaffff, intensity: 0, distance: 14, group: 'always', priority: 50, bothFloors: true });
     this.applySettings(true);
     this.resetState();
@@ -204,6 +215,7 @@ export class Game {
     this.podLaunchT = null;
     this.ch3FinaleT = null;
     this.trackerState = null;
+    this.dose = 0; this.radRate = 0; this.dosState = null; this.pullT = 0; this.relayT = 0; this.ch4FinaleT = null;
     this.explored = this.world.floors.map(() => new Uint8Array(W * H));
     const p = this.player;
     p.health = 100; p.o2 = 100; p.battery = 100; p.flashlight = true; p.dead = false; p.stun = 0;
@@ -224,14 +236,20 @@ export class Game {
     this.player.floor = f;
     this.world.groups.forEach((gr, i) => { gr.visible = i === f; });
     for (const e of this.entities) if (e.sound) e.sound.set(e.floor === f ? (e.soundVol ?? 0.6) : 0);
-    for (const l of this.loops) l.h.set(l.floor === f ? l.vol : 0);
+    this.refreshLoops();
     if (this.M) this.updatePowerVisuals();
+  }
+
+  /** Lautstärke der Raumklänge: nur auf der aktuellen Ebene und wenn ihre Bedingung erfüllt ist. */
+  refreshLoops() {
+    const f = this.player?.floor ?? 0;
+    for (const l of this.loops) l.h.set(l.floor === f && (!l.gate || l.gate()) ? l.vol : 0);
   }
 
   makeLoops() {
     if (this.loopsMade || !this.audio.ctx) return;
     this.loopsMade = true;
-    const add = (name, pos, floor, vol) => { const h = this.audio.loop(name, pos, this.player.floor === floor ? vol : 0); if (h) this.loops.push({ h, floor, vol }); };
+    const add = (name, pos, floor, vol, gate = null) => { const h = this.audio.loop(name, pos, this.player.floor === floor && (!gate || gate()) ? vol : 0); if (h) this.loops.push({ h, floor, vol, gate }); };
     add('vent', new THREE.Vector3(124, 1, 125), 0, 0.9);
     add('water', new THREE.Vector3(133, 0.6, 90), 0, 0.8);
     add('formation', new THREE.Vector3(64, CAVE_Y + 2, 38.5), 1, 0.9);
@@ -241,6 +259,13 @@ export class Game {
     add('water', new THREE.Vector3(82, HAB_Y + 0.5, 103), 3, 0.6);
     add('vent', new THREE.Vector3(99, HAB_Y + 3.5, 95), 3, 0.45);
     add('hum', new THREE.Vector3(82, HAB_Y + 2, 107), 3, 0.4);
+    const f = () => this.flags, c4 = () => (f().chapter || 1) === 4;
+    add('alarm', new THREE.Vector3(REACTOR.x, 5, REACTOR.z), 0, 0.3, () => c4() && !f().dec_relay);
+    add('hum', new THREE.Vector3(CORE.x, CORE_Y + 2, CORE.z), 4, 0.8, () => f().dec_core !== 'truth' && f().dec_core !== 'contain');
+    add('alarm', new THREE.Vector3(120, CORE_Y + 3, 53), 4, 0.22, () => c4() && !f().dec_relay);
+    add('vent', new THREE.Vector3(120.5, CORE_Y + 2, 86), 4, 0.8, () => !f().coolantOn);
+    add('generator', new THREE.Vector3(120.5, CORE_Y + 1, 88), 4, 0.45, () => !!f().coolantOn && f().dec_core !== 'contain');
+    add('formation', new THREE.Vector3(114.5, CORE_Y - 1, 70), 4, 0.6, () => f().dec_core !== 'contain');
   }
 
   /* ================================================================ Abfragen */
@@ -263,6 +288,7 @@ export class Game {
     if (floor === 1) return g.baseY + 4;
     if (floor === 2) return g.baseY + 8;
     if (floor === 3) return g.baseY + 7;
+    if (floor === 4) return g.baseY + 6;
     return 400;
   }
   surfaceAt(floor, x, z) {
@@ -316,10 +342,14 @@ export class Game {
     else if (a.group === 'aux') k = f.auxPower || f.mainPower ? 1 : 0;
     else if (a.group === 'deck') k = f.deckPower ? 1 : 0.1;
     else if (a.group === 'hab') k = f.habLight ? 1 : 0.07;
-    else if (a.group === 'emerg') k = (a.floor === 2 ? f.deckPower : a.floor === 3 ? f.habLight : f.mainPower) ? 0.3 : 1;
+    else if (a.group === 'core') k = this.coreLit() ? (f.dec_relay || (f.chapter || 1) < 4 ? 1 : 0.7 + 0.3 * Math.abs(Math.sin(this.time * 2.2 + a.seed))) : 0.12;
+    else if (a.group === 'emerg') k = (a.floor === 2 ? f.deckPower : a.floor === 3 ? f.habLight : a.floor === 4 ? this.coreLit() : f.mainPower) ? 0.3 : 1;
     if (this.inFinale && a.floor === this.player.floor) k *= 0.55 + 0.45 * Math.abs(Math.sin(this.time * 13 + a.seed));
     return k;
   }
+
+  /** Kernebene beleuchtet, solange der Reaktor nicht abgeschaltet ist. */
+  coreLit() { const d = this.flags.dec_core; return d !== 'truth' && d !== 'contain'; }
 
   updatePowerVisuals() {
     const f = this.flags, M = this.M;
@@ -327,9 +357,10 @@ export class Game {
     M.lampAux.emissiveIntensity = f.auxPower || f.mainPower ? 2.6 : 0.0;
     M.lampDeck.emissiveIntensity = f.deckPower ? 2.8 : 0.18;
     M.lampHab.emissiveIntensity = f.habLight ? 2.6 : 0.15;
+    M.lampCore.emissiveIntensity = this.coreLit() ? 2.6 : 0.15;
     // Wände, Decken und Notlichter gehören zur Ebene, auf der Sera gerade ist
     const fl = this.player?.floor;
-    const lit = fl === 2 ? f.deckPower : fl === 3 ? f.habLight : f.mainPower;
+    const lit = fl === 2 ? f.deckPower : fl === 3 ? f.habLight : fl === 4 ? this.coreLit() : f.mainPower;
     M.lampEmerg.emissiveIntensity = lit ? 0.7 : 2.2;
     M.ceiling.emissiveIntensity = lit ? 0.75 : 0.0;
     for (const k of ['std', 'lab', 'office', 'ind']) M['wall_' + k].emissiveIntensity = lit ? 1.1 : 0.4;
@@ -432,12 +463,13 @@ export class Game {
     this.detectionTick(dt);
     this.runTimers(dt);
     ch3.tick(this, dt);
+    ch4.tick(this, dt);
     this.zoneTick(dt);
     this.signalTick(pulse);
     this.exploreT -= dt;
     if (this.exploreT <= 0) { this.exploreT = 0.3; this.reveal(); }
     this.evalT -= dt;
-    if (this.evalT <= 0) { this.evalT = 0.5; this.mission.evaluate(); }
+    if (this.evalT <= 0) { this.evalT = 0.5; this.mission.evaluate(); this.refreshLoops(); }
     this.scanTick(dt);
     if (this.inFinale) this.finaleTick(dt);
     // Kamera & Licht
@@ -498,7 +530,8 @@ export class Game {
   /* ================================================================ Scannen */
   scanTargets() {
     const out = [];
-    for (const s of this.world.scans) out.push({ id: s.id, pos: s.pos, floor: s.floor, range: s.range, glass: s.glass, open: s.open });
+    const chap = this.flags.chapter || 1;
+    for (const s of this.world.scans) if ((!s.minCh || chap >= s.minCh) && (!s.maxCh || chap <= s.maxCh)) out.push({ id: s.id, pos: s.pos, floor: s.floor, range: s.range, glass: s.glass, open: s.open });
     for (const e of this.entities) {
       if (!e.scannable) continue;
       if (e.scannable === 'leviathan' && !e.active) continue;
@@ -743,6 +776,7 @@ export class Game {
     else if (wet) target = ENV.wetIn;
     else if (zone.deck) target = zone.id === 'moonpool' ? ENV.pool : this.flags.deckPower ? ENV.dryLit : ENV.deck;
     else if (zone.hab) target = zone.cold ? ENV.cold : this.flags.habLight ? ENV.habLit : ENV.hab;
+    else if (zone.core) target = zone.env === 'steam' && this.flags.coolantOn ? ENV.core : ENV[zone.env] || (this.coreLit() ? ENV.core : ENV.coreDark);
     else target = this.flags.mainPower ? ENV.dryLit : ENV.dry;
     this.envTarget = target;
     // Musik
@@ -788,6 +822,7 @@ export class Game {
     if (p.floor === 1) s += Math.max(0, 1 - Math.hypot(p.pos.x - 64, p.pos.z - 38.5) / 32) * 0.9;
     if (p.floor === 2) s += Math.max(0, 1 - Math.hypot(p.pos.x - 87, p.pos.z - 102) / 34) * 0.7 + (this.flags.dec_archive === 'awake' ? 0.15 : 0);
     if (p.floor === 3) s += 0.3 + (this.flags.dec_crew === 'awake' ? 0.25 : 0);
+    if (p.floor === 4) s += Math.max(0, 1 - Math.hypot(p.pos.x - 114.5, p.pos.z - 70) / 30) * 0.6 + (this.flags.dec_core === 'awake' ? 0.3 : this.flags.dec_core === 'contain' ? -0.1 : 0);
     if (this.inFinale) s = 1;
     this.audio.signalPulse(s);
   }
@@ -830,7 +865,7 @@ export class Game {
       case 'caves': f.cavesVisited = true; this.dialogue('caves'); this.autosave(); break;
       case 'driftling': this.dialogue('driftling'); break;
       case 'resonance': this.dialogue('resonance'); this.audio.stinger('discovery'); break;
-      default: if (!ch2.onEvent(this, ev)) ch3.onEvent(this, ev); break;
+      default: if (!ch2.onEvent(this, ev) && !ch3.onEvent(this, ev)) ch4.onEvent(this, ev); break;
     }
     this.mission.evaluate();
   }
@@ -864,6 +899,7 @@ export class Game {
     if (en.onRead === 'camerasRead') once('camerasRead', 'camerasRead');
     ch2.readEntry(this, en);
     ch3.readEntry(this, en);
+    ch4.readEntry(this, en);
     if (en.fragment) {
       const k = 'frag' + en.fragment;
       if (!f[k]) {
@@ -882,6 +918,7 @@ export class Game {
     const f = this.flags;
     if (ch2.terminalAction(this, action, refresh)) return;
     if (ch3.terminalAction(this, action, refresh)) return;
+    if (ch4.terminalAction(this, action, refresh)) return;
     if (action.id === 'disableB1') {
       f.camB1Off = true;
       this.audio.play('granted');
@@ -907,6 +944,7 @@ export class Game {
     this.ui.openNote(n.title, n.text, !!spec.paper);
     ch2.noteRead(this, id);
     ch3.noteRead(this, id);
+    ch4.noteRead(this, id);
     this.mission.evaluate();
   }
 
@@ -1023,7 +1061,7 @@ export class Game {
     const logIds = allLogIds(no), scanIds = chapterScans(no);
     const next = CHAPTERS[no];
     this.ui.showEnd({
-      no, title: ch.title, headline: ['Das Signal antwortet.', 'Sie kommen zurück.', 'Der Reaktor ruft sie.'][no - 1] || '',
+      no, title: ch.title, headline: ['Das Signal antwortet.', 'Sie kommen zurück.', 'Der Reaktor ruft sie.', 'Die Station hat es gefüttert.'][no - 1] || '',
       time: `${mins}:${String(secs).padStart(2, '0')} min`,
       logs: `${this.logs.filter((id) => logIds.includes(id)).length} / ${logIds.length}`,
       scans: `${this.scans.filter((id) => scanIds.includes(id)).length} / ${scanIds.length}`,
@@ -1043,13 +1081,14 @@ export class Game {
   decide(key, opt) {
     const d = story.DECISIONS[key];
     if (!d) return;
-    (d.chapter === 3 ? ch3 : ch2).decide(this, key, opt);
+    ({ 2: ch2, 3: ch3, 4: ch4 })[d.chapter].decide(this, key, opt);
   }
 
   startChapter(no, fresh) {
     this.audio.init();
     if (no === 1) { this.newGame(); return; }
     if (no === 3) { ch3.start(this, fresh); return; }
+    if (no === 4) { ch4.start(this, fresh); return; }
     ch2.start(this, fresh);
   }
 
@@ -1315,7 +1354,7 @@ export class Game {
       health: p.health, o2: p.o2, battery: p.battery, wet: this.isWet(), flashlight: p.flashlight, flashCd: this.flashCd,
       medkits: this.itemCount('medkit'), mission: m, heading: -this.rig.yaw, markerBearing: bearing, marker,
       prompt, scanPrompt, scanProgress: this.scanT > 0 ? 1 - this.scanT / 1.1 : 0,
-      detection: this.detection, alerted: this.alerted, tracker: this.state === 'play' ? this.trackerState : null,
+      detection: this.detection, alerted: this.alerted, tracker: this.state === 'play' ? this.trackerState : null, dosimeter: this.state === 'play' ? this.dosState : null,
       needLock: this.state === 'play' && !this.input.locked && !this.input.dragMode && !this.ui.touch && !this.inFinale,
     };
   }
@@ -1338,6 +1377,7 @@ export class Game {
       start() { g.ui.hideTitle(); g.resetState(); g.placeStart(); g.beginPlay(true); },
       chapter2(fresh = true) { g.startChapter(2, fresh); g.ui.introKey?.({ code: 'Escape' }); },
       chapter3(fresh = true) { g.startChapter(3, fresh); g.ui.introKey?.({ code: 'Escape' }); },
+      chapter4(fresh = true) { g.startChapter(4, fresh); g.ui.introKey?.({ code: 'Escape' }); },
       decide(key, opt) { g.decide(key, opt); },
       state: () => g.state,
       /** Simuliert sec Sekunden ohne zu rendern (für langsame Testumgebungen). */

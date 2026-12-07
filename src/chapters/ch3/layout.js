@@ -115,13 +115,13 @@ export function populate3(c, specs) {
   trig('habArrive', [94, 98, 104, 107]);
 
   /* Hauptgang */
-  P.pipe(c, 74, 93.35, 126, 93.35, 3.5, 0.16);
+  P.pipe(c, 74, 94.3, 126, 94.3, 3.5, 0.16);
   P.cableTray(c, 74, 95.5, 126, 95.5, 3.75);
   for (const x of [78, 88, 98, 108, 118]) lamp(x, 95.5, 4, { k: 6, flicker: x === 108 ? 0.5 : 0 });
   for (const x of [84, 104, 122]) P.emergencyLamp(c, x, 3.0, 96.95, PI, { k: 2.4 });
-  P.sign(c, 80.5, 3.25, 93.05, 0, ['MESSE'], { sw: 1.4, sh: 0.4, sizes: [36] });
-  P.sign(c, 95.5, 3.25, 93.05, 0, ['KRANKENSTATION'], { sw: 2.0, sh: 0.4, sizes: [32] });
-  P.sign(c, 110.5, 3.25, 93.05, 0, ['KOJENRING'], { sw: 1.6, sh: 0.4, sizes: [36] });
+  P.sign(c, 80.5, 3.25, 94.05, 0, ['MESSE'], { sw: 1.4, sh: 0.4, sizes: [36] });
+  P.sign(c, 95.5, 3.25, 94.05, 0, ['KRANKENSTATION'], { sw: 2.0, sh: 0.4, sizes: [32] });
+  P.sign(c, 110.5, 3.25, 94.05, 0, ['KOJENRING'], { sw: 1.6, sh: 0.4, sizes: [36] });
   P.sign(c, 81.5, 3.25, 96.95, PI, ['TECHNIK'], { sw: 1.4, sh: 0.4, sizes: [36], fg: '#ffd27a' });
   P.sign(c, 110.5, 3.25, 96.95, PI, ['KÜHLRAUM'], { sw: 1.6, sh: 0.4, sizes: [36] });
   P.sign(c, 125.95, 3.25, 95, -H2, ['FUNKRAUM'], { sw: 1.5, sh: 0.4, sizes: [36] });

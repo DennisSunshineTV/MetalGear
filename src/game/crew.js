@@ -167,7 +167,7 @@ export class Crew extends Entity {
     this.home = { x: spec.x, z: spec.z, rot: spec.rot || 0 };
     this.pos.set(spec.x, by, spec.z);
     this.yaw = this.home.rot;
-    const coat = spec.id === 'castell' ? new THREE.MeshStandardMaterial({ color: 0xe6ebee, roughness: 0.75 }) : null;
+    const coat = spec.id === 'castell' || spec.coat ? new THREE.MeshStandardMaterial({ color: 0xe6ebee, roughness: 0.75 }) : null;
     this.model = new CrewModel({ suit: spec.suit, skin: spec.skin, hair: spec.hair, female: spec.female, lucid: spec.wren, coat });
     this.addTo(this.model.group);
     this.interactive = true;
@@ -181,6 +181,10 @@ export class Crew extends Entity {
   }
 
   get scannable() { return this.spec.wren || !this.model.group.visible ? null : 'crew'; }
+  /** Ab Kapitel 4 hat die Besatzung das Wohnmodul verlassen (Wren bleibt nur, wenn der Hangar gesperrt ist). */
+  isGone() { const f = this.flags; return (f.chapter || 1) >= 4 && !(this.spec.wren && f.dec_wren === 'contain'); }
+  on(floor) { return floor === this.floor && !this.gone; }
+  lit() { return !!this.flags.habLight; }
   get name() { return CREW[this.id]?.name || this.spec.name; }
   mode() { return this.flags.dec_crew || null; }
 
@@ -193,8 +197,10 @@ export class Crew extends Entity {
     this.alertT = 0; this.stunT = 0; this.cool = 0; this.lostT = 0; this.holdT = 0; this.humT = 1 + Math.random() * 6;
     this.route = null;
     this.speed = 0;
-    this.model.group.visible = !(this.spec.wren && this.flags.dec_wren === 'awake');
+    this.gone = this.isGone();
+    this.model.group.visible = !this.gone && !(this.spec.wren && this.flags.dec_wren === 'awake');
     this.sync(0);
+    if (this.gone) { this.circ.x = -999; this.circ.z = -999; }
   }
 
   onDecision(key, opt) {
@@ -204,7 +210,7 @@ export class Crew extends Entity {
   }
 
   onFinale() {
-    if (this.spec.wren) return;
+    if (this.spec.wren || this.gone) return;
     // Alle stehen auf und gehen zur Transferröhre
     const grid = this.game.world.floors[this.floor];
     const path = grid.path(Math.floor(this.pos.x), Math.floor(this.pos.z), 99, 101, 9000);
@@ -222,7 +228,7 @@ export class Crew extends Entity {
     const toP = Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
     const facing = Math.abs(angleDiff(this.yaw, toP)) < 0.95;
     const heard = p.noise > 0.05 && d < 1.0 + p.noise * 8.5;
-    const seen = facing && d < 7 && (p.lightLevel > 0.5 || d < 2.2 || (this.flags.habLight && d < 5));
+    const seen = facing && d < (this.viewD ?? 7) && (p.lightLevel > 0.5 || d < 2.2 || (this.lit() && d < 5));
     let lit = false;
     if (p.lightLevel > 0.5 && d < 9) {
       const fwd = g.rig.fwd, fl = Math.hypot(fwd.x, fwd.z) || 1;
@@ -240,7 +246,7 @@ export class Crew extends Entity {
     if (d < 0.05) { this.speed = damp(this.speed, 0, 8, dt); return d; }
     const want = Math.atan2(dx, dz);
     this.yaw += clamp(angleDiff(this.yaw, want), -4 * dt, 4 * dt);
-    this.speed = damp(this.speed, speed, 4, dt);
+    this.speed = damp(this.speed, speed * (this.speedK ?? 1), 4, dt);
     const step = Math.min(d, this.speed * dt);
     const nx = this.pos.x + (dx / d) * step, nz = this.pos.z + (dz / d) * step;
     if (!collide) { this.pos.x = nx; this.pos.z = nz; return d; }
@@ -315,11 +321,12 @@ export class Crew extends Entity {
         if (!passive && g.state === 'play' && this.holdT <= 0.01 && this.sees(p, d)) {
           this.state = 'alert'; this.alertT = 0.85;
           g.audio.play('gasp', { pos: this.pos });
-          g.onEvent('walkerAlert');
+          g.onEvent(this.alertEvent || 'walkerAlert');
         }
       }
     } else {
       this.speed = 0;
+      reach = !!this.spec.reach && !this.spec.wren;
       if (this.spec.wren) {
         talk = f.podsOpen && !f.dec_wren && d < 5;
         const want = d < 6 && p.floor === this.floor ? Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z) : this.home.rot;

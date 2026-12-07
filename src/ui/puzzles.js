@@ -1,4 +1,4 @@
-// Rätsel-Oberflächen: Tastenfeld (Code), Verteilerkasten (Schaltkreis), Signalrekonstruktion, Ballast, Notstrom und Peilung.
+// Rätsel-Oberflächen: Tastenfeld (Code), Verteilerkasten (Schaltkreis), Signalrekonstruktion, Ballast, Notstrom, Peilung und Steuerstäbe.
 import { mulberry32 } from '../core/engine.js';
 import { T } from '../world/grid.js';
 
@@ -647,6 +647,81 @@ export function openRadio(root, o) {
         if (e.code === ANTENNAS[i].keys[0]) { turn(i, -1); return true; }
         if (e.code === ANTENNAS[i].keys[1]) { turn(i, 1); return true; }
       }
+      if (e.code === 'Escape') { close(); return true; }
+      return false;
+    },
+  };
+}
+
+/* ================================================================ Steuerstäbe */
+// Jeder Stab senkt den Fluss im eigenen Sektor doppelt und in den beiden Nachbarsektoren einfach (Ring aus fünf).
+export function openRods(root, o) {
+  const n = o.base.length, d = o.base.map((_, i) => o.fixed[i] ?? 0);
+  let sel = d.findIndex((_, i) => o.fixed[i] == null), solved = false, closed = false;
+  const close = () => { if (closed) return; closed = true; wrap.remove(); o.onClose?.(); };
+  const { wrap, p } = panelShell(root, 'Steuerstäbe · Handbetrieb', 'Kernebene · Stabantrieb', close);
+  p.classList.add('rods');
+  const info = h('div', 'pz-info', 'Fahre die Stäbe ein, bis der Neutronenfluss in jedem Sektor im grünen Band liegt. Ein Stab bremst seinen Sektor stark und die beiden Nachbarn schwach.');
+  const meter = h('div', 'rd-load');
+  const cols = h('div', 'rd-cols');
+  const status = h('div', 'pz-status');
+  const foot = h('div', 'rd-foot', '1–5 Stab wählen · W/S oder ↑/↓ fahren · Esc schließt');
+  p.append(info, meter, cols, status, foot);
+  const flux = () => o.base.map((b, i) => b - 2 * d[i] - d[(i + n - 1) % n] - d[(i + 1) % n]);
+  const FMAX = Math.max(...o.base);
+  function render() {
+    const fl = flux(), sum = fl.reduce((a, b) => a + b, 0);
+    const load = Math.round(100 + ((sum - 20) * 150) / 44);
+    const ok = fl.map((v) => v >= o.band[0] && v <= o.band[1]);
+    meter.innerHTML = `<span>Reaktorlast</span><div class="rd-lbar"><i style="width:${Math.max(0, Math.min(100, (load / 260) * 100))}%"></i><b style="left:${(100 / 260) * 100}%"></b></div><em class="${load > 110 ? 'bad' : 'good'}">${load} %</em>`;
+    cols.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const fixed = o.fixed[i] != null;
+      const c = h('div', 'rd-col' + (i === sel ? ' sel' : '') + (ok[i] ? ' ok' : '') + (fixed ? ' fixed' : ''));
+      const lo = (o.band[0] / FMAX) * 100, hi = (o.band[1] / FMAX) * 100;
+      c.innerHTML = `<div class="rd-n">${fixed ? '·' : i + 1}  Stab ${o.names[i]}</div>
+        <div class="rd-flux"><s style="bottom:${lo}%;height:${hi - lo}%"></s><i style="height:${Math.max(0, Math.min(100, (fl[i] / FMAX) * 100))}%"></i></div>
+        <div class="rd-fv">Fluss ${fl[i]}</div>
+        <div class="rd-depth">${Array.from({ length: o.max }, (_, k) => `<i class="${k < d[i] ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="rd-dv">${fixed ? 'verkeilt · Stufe ' + d[i] : 'Stufe ' + d[i] + ' / ' + o.max}</div>`;
+      if (!fixed) {
+        const bt = h('div', 'rd-bt');
+        const up = h('button', 'btn', '▲'), dn = h('button', 'btn', '▼');
+        up.title = 'Stab ausfahren'; dn.title = 'Stab einfahren';
+        up.addEventListener('click', () => { sel = i; move(-1); });
+        dn.addEventListener('click', () => { sel = i; move(1); });
+        bt.append(up, dn);
+        c.appendChild(bt);
+        c.addEventListener('click', (e) => { if (e.target === c || !e.target.closest('button')) { sel = i; render(); } });
+      }
+      cols.appendChild(c);
+    }
+    const bad = ok.filter((v) => !v).length;
+    if (solved) { status.textContent = 'FLUSS STABIL · HANDSTELLUNG GESPEICHERT'; status.className = 'pz-status good'; }
+    else { status.textContent = `${bad} von ${n} Sektoren außerhalb des Bandes. Stab C ist mechanisch verkeilt.`; status.className = 'pz-status' + (bad ? ' bad' : ''); }
+  }
+  function move(dir) {
+    if (solved || o.fixed[sel] != null) return;
+    const v = d[sel] + dir;
+    if (v < 0 || v > o.max) { o.audio?.play('denied'); return; }
+    d[sel] = v;
+    o.audio?.play('switch', { vol: 0.45 });
+    if (flux().every((x) => x >= o.band[0] && x <= o.band[1])) {
+      solved = true;
+      o.onSolve?.([...d]);
+      setTimeout(close, 1400);
+    }
+    render();
+  }
+  render();
+  return {
+    el: wrap,
+    close,
+    key(e) {
+      const m = /^Digit([1-9])$/.exec(e.code);
+      if (m && +m[1] <= n) { if (o.fixed[+m[1] - 1] == null) { sel = +m[1] - 1; render(); } else o.audio?.play('denied'); return true; }
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') { move(-1); return true; }
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') { move(1); return true; }
       if (e.code === 'Escape') { close(); return true; }
       return false;
     },

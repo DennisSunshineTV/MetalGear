@@ -1,8 +1,9 @@
 // Benutzeroberfläche: HUD, Menüs, Terminal, Inventar mit Karte/Logbuch/Scans, Untertitel und Touch-Steuerung.
-import { openKeypad, openCircuit, openSignal, openBallast, openPower, openRadio } from './puzzles.js';
+import { openKeypad, openCircuit, openSignal, openBallast, openPower, openRadio, openRods } from './puzzles.js';
 import { T } from '../world/grid.js';
 import { MAP_VIEW2 } from '../chapters/ch2/layout.js';
 import { MAP_VIEW3 } from '../chapters/ch3/layout.js';
+import { MAP_VIEW4 } from '../chapters/ch4/layout.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (root, sel) => root.querySelector(sel);
@@ -14,11 +15,12 @@ const ICONS = {
   cell: '<svg viewBox="0 0 48 48"><rect x="15" y="8" width="18" height="34" rx="4" fill="#20292e" stroke="#9fb3ba" stroke-width="2"/><rect x="15" y="18" width="18" height="12" fill="#3ee8da"/><rect x="20" y="4" width="8" height="5" rx="1" fill="#c89a18"/></svg>',
   card: '<svg viewBox="0 0 48 48"><rect x="7" y="13" width="34" height="22" rx="3" fill="#d6dde0"/><rect x="7" y="18" width="34" height="4" fill="#3aa8ff"/><rect x="11" y="26" width="12" height="5" rx="1" fill="#8a969a"/><text x="33" y="32" font-size="7" font-family="sans-serif" font-weight="700" fill="#23495a">B</text></svg>',
   tool: '<svg viewBox="0 0 48 48"><rect x="8" y="20" width="22" height="9" rx="2" fill="#d2562c"/><rect x="29" y="22.5" width="13" height="4" rx="1" fill="#a9b3b8"/><rect x="11" y="28" width="7" height="12" rx="2" fill="#15181a"/></svg>',
+  dosimeter: '<svg viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="36" rx="4" fill="#d9b21c" stroke="#20292e" stroke-width="2"/><rect x="17" y="11" width="14" height="10" rx="1.5" fill="#0c2a12"/><path d="M19 18l3-3 2 2 3-4" stroke="#7dff5a" stroke-width="1.5" fill="none"/><circle cx="24" cy="31" r="5" fill="#20292e"/><path d="M24 31l-3.5-4.5h7z M24 31l5 1.5-2 3.8z M24 31l-5 1.5 2 3.8z" fill="#d9b21c"/></svg>',
   tracker: '<svg viewBox="0 0 48 48"><rect x="11" y="8" width="26" height="34" rx="5" fill="#20292e" stroke="#ffb070" stroke-width="2"/><circle cx="24" cy="22" r="9" fill="#0b2a2e" stroke="#5ff7e8" stroke-width="1.4"/><path d="M24 22 L30 16" stroke="#5ff7e8" stroke-width="1.6"/><circle cx="27" cy="25" r="1.8" fill="#ffb070"/><rect x="16" y="35" width="16" height="3" rx="1" fill="#5ff7e8"/></svg>',
 };
 
-const SURF_NAMES = { 0: 'Station', 1: 'Höhlen · −18 m', 2: 'Unterdeck · −8 m', 3: 'Wohnmodul Thetis · −12 m' };
-const MAP_VIEWS = { 0: [12, 50, 158, 146], 1: [40, 20, 150, 76], 2: MAP_VIEW2, 3: MAP_VIEW3 };
+const SURF_NAMES = { 0: 'Station', 1: 'Höhlen · −18 m', 2: 'Unterdeck · −8 m', 3: 'Wohnmodul Thetis · −12 m', 4: 'Kernebene · −26 m' };
+const MAP_VIEWS = { 0: [12, 50, 158, 146], 1: [40, 20, 150, 76], 2: MAP_VIEW2, 3: MAP_VIEW3, 4: MAP_VIEW4 };
 
 export class UI {
   constructor(game, root) {
@@ -60,13 +62,14 @@ export class UI {
         <div class="marker"><div class="mk-d"></div><div class="mk-t"></div></div>
         <div class="lockhint hidden">Klicke ins Bild, um weiterzuspielen</div>
         <div class="trk hidden"><div class="trk-k">Signaturtracker</div><div class="trk-b"><i></i><i></i><i></i><i></i><i></i></div><div class="trk-d"></div></div>
+        <div class="dos hidden"><div class="dos-k">Dosimeter</div><div class="dos-b"><i></i></div><div class="dos-d"></div></div>
       </div>
       <div class="subs hidden"><div class="sub-n"></div><div class="sub-t"></div></div>
       <div class="banner hidden"><div class="bn-k">Neues Ziel</div><div class="bn-t"></div></div>
       <div id="title" class="screen title hidden">
         <div class="tt-wrap">
           <div class="tt-logo"><span class="tt-a">ABYSSAL</span><span class="tt-b">THE LOST SIGNAL</span></div>
-          <div class="tt-ch">Kapitel 1 – 3 · The Silent Station  ·  Beneath the Surface  ·  Lost Personnel</div>
+          <div class="tt-ch">Kapitel 1 – 4 · The Silent Station  ·  Beneath the Surface  ·  Lost Personnel  ·  The Energy Core</div>
           <div class="menu">
             <button data-a="new" class="primary">Neues Spiel</button>
             <button data-a="continue">Fortsetzen</button>
@@ -105,7 +108,7 @@ export class UI {
       lockhint: $(r, '.lockhint'), subs: $(r, '.subs'), subN: $(r, '.sub-n'), subT: $(r, '.sub-t'),
       banner: $(r, '.banner'), bnT: $(r, '.bn-t'), title: $(r, '#title'), intro: $(r, '#intro'), inCard: $(r, '.in-card'),
       fade: $(r, '#fade'), panels: $(r, '#panels'), touch: $(r, '#touch'),
-      trk: $(r, '.trk'), trkBars: [...r.querySelectorAll('.trk-b i')], trkD: $(r, '.trk-d'),
+      trk: $(r, '.trk'), trkBars: [...r.querySelectorAll('.trk-b i')], trkD: $(r, '.trk-d'), dos: $(r, '.dos'), dosBar: $(r, '.dos-b i'), dosD: $(r, '.dos-d'),
     };
     // Kompass
     const labels = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
@@ -253,6 +256,16 @@ export class UI {
       e.trkD.textContent = tk.left ? `${tk.left} Signatur${tk.left > 1 ? 'en' : ''} · ~${tk.dist} m` : 'alle Signaturen gefunden';
       e.trk.classList.toggle('near', tk.strength > 0.8);
     }
+    // Dosimeter (Kernebene)
+    const ds = s.dosimeter;
+    e.dos.classList.toggle('hidden', !ds);
+    if (ds) {
+      const d = Math.min(100, ds.dose);
+      e.dosBar.style.width = d.toFixed(1) + '%';
+      e.dosD.textContent = `Dosis ${Math.round(d)} %  ·  ${ds.rate > 0.05 ? ds.rate.toFixed(1) + ' %/s' : 'Hintergrund'}`;
+      e.dos.classList.toggle('warn', d >= 50 || ds.rate > 1.5);
+      e.dos.classList.toggle('crit', d >= 80);
+    }
   }
 
   notify(text, kind = '') {
@@ -346,7 +359,8 @@ export class UI {
       <div class="panel-foot">↑ ↓ Auswahl · Enter öffnen · Esc schließen</div>`);
     const list = $(wrap, '.term-list'), text = $(wrap, '.term-text'), act = $(wrap, '.term-act'), dl = $(wrap, '.term-dl');
     let sel = 0, typer = 0, busy = false;
-    const entries = def.entries;
+    const chap = g.flags.chapter || 1;
+    const entries = def.entries.filter((en) => !en.minCh || chap >= en.minCh);
     const renderList = () => {
       list.innerHTML = entries.map((en, i) => `<button class="te ${i === sel ? 'sel' : ''} ${g.isRead(en.id) ? '' : 'new'} ${en.fragment ? 'frag' : ''}" data-i="${i}">${en.fragment ? '◆ ' : ''}${esc(en.label)}</button>`).join('');
       list.querySelectorAll('.te').forEach((b) => b.addEventListener('click', () => { sel = +b.dataset.i; show(); }));
@@ -521,7 +535,8 @@ export class UI {
     let floor = g.player.floor;
     const deck = g.flags.deckVisited || (g.flags.chapter || 1) >= 2;
     const hab = g.flags.habVisited || g.player.floor === 3;
-    body.innerHTML = `<div class="map-wrap"><canvas class="map-cv"></canvas><div class="map-ui"><div class="map-fl"><button data-f="0">Station</button>${deck ? '<button data-f="2">Unterdeck · −8 m</button>' : ''}${hab ? '<button data-f="3">Wohnmodul · −12 m</button>' : ''}<button data-f="1">Höhlen · −18 m</button></div><div class="map-leg"><span><i class="lg-me"></i>Du</span><span><i class="lg-obj"></i>Ziel</span><span><i class="lg-door"></i>Tür offen</span><span><i class="lg-lock"></i>verschlossen</span></div></div></div>`;
+    const core = g.flags.coreVisited || g.player.floor === 4;
+    body.innerHTML = `<div class="map-wrap"><canvas class="map-cv"></canvas><div class="map-ui"><div class="map-fl"><button data-f="0">Station</button>${deck ? '<button data-f="2">Unterdeck · −8 m</button>' : ''}${hab ? '<button data-f="3">Wohnmodul · −12 m</button>' : ''}${core ? '<button data-f="4">Kernebene · −26 m</button>' : ''}<button data-f="1">Höhlen · −18 m</button></div><div class="map-leg"><span><i class="lg-me"></i>Du</span><span><i class="lg-obj"></i>Ziel</span><span><i class="lg-door"></i>Tür offen</span><span><i class="lg-lock"></i>verschlossen</span></div></div></div>`;
     const cv = $(body, '.map-cv');
     const draw = () => {
       body.querySelectorAll('.map-fl button').forEach((b) => b.classList.toggle('sel', +b.dataset.f === floor));
@@ -740,7 +755,7 @@ export class UI {
       <div class="panel-head"><div><div class="panel-kicker">ABYSSAL: THE LOST SIGNAL</div><div class="panel-title">Über das Spiel</div></div><button class="btn-x">✕</button></div>
       <div class="about-text">
         <p>2041. Die Tiefseestation Nereid-9 im Nordatlantik schweigt seit neunzehn Tagen. Als Expeditionstechnikerin Dr. Sera Voss tauchst du hinab, um herauszufinden, was geschehen ist.</p>
-        <p>Spielbar: Kapitel 1 · <b>The Silent Station</b>, Kapitel 2 · <b>Beneath the Surface</b> und Kapitel 3 · <b>Lost Personnel</b>. Geplant sind 12 Kapitel. Deine Entscheidungen ab Kapitel 2 prägen eine Tendenz, die zu einem von drei Enden führt.</p>
+        <p>Spielbar: Kapitel 1 · <b>The Silent Station</b>, Kapitel 2 · <b>Beneath the Surface</b>, Kapitel 3 · <b>Lost Personnel</b> und Kapitel 4 · <b>The Energy Core</b>. Geplant sind 12 Kapitel. Deine Entscheidungen ab Kapitel 2 prägen eine Tendenz, die zu einem von drei Enden führt.</p>
         <p>Alle Grafiken entstehen beim Laden aus einfachen Formen. Musik, Funkverkehr und Geräusche werden live im Browser erzeugt, ohne Aufnahmen.</p>
       </div>
       <div class="panel-foot"><button class="btn back">Zurück</button></div>`, false);
@@ -752,7 +767,7 @@ export class UI {
 
   /* ------------------------------------------------------------ Rätsel */
   puzzle(kind, opts) {
-    const fn = { keypad: openKeypad, circuit: openCircuit, ballast: openBallast, power: openPower, radio: openRadio }[kind] || openSignal;
+    const fn = { keypad: openKeypad, circuit: openCircuit, ballast: openBallast, power: openPower, radio: openRadio, rods: openRods }[kind] || openSignal;
     const holder = document.createElement('div');
     let ctl = null;
     const close = () => this.closePanel();

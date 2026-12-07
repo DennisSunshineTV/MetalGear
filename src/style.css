@@ -449,3 +449,40 @@ button { font: inherit; color: inherit; }
 .rd-s i { display: block; height: 100%; background: linear-gradient(90deg, #23b5a8, #5ff7e8); }
 .rd-row.ok .rd-n { color: var(--green); }
 .rd-keys { font: 500 12px var(--mono); color: var(--dim); text-align: center; }
+
+/* Steuerstäbe (Kapitel 4) */
+.puzzle.rods { width: min(760px, 94vw); }
+.rd-load { display: grid; grid-template-columns: 90px 1fr 70px; gap: 12px; align-items: center; padding: 12px 20px 4px; font: 600 12px var(--disp); color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.rd-lbar { position: relative; height: 12px; border: 1px solid var(--line2); border-radius: 4px; background: #030b0e; overflow: hidden; }
+.rd-lbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #c88a2e, var(--amber)); transition: width 0.25s; }
+.rd-lbar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--green); box-shadow: 0 0 8px var(--green); }
+.rd-load em { font: 700 16px var(--mono); font-style: normal; text-align: right; }
+.rd-load em.bad { color: var(--amber); } .rd-load em.good { color: var(--green); }
+.rd-cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 10px 20px; }
+.rd-col { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 6px; background: rgba(9, 24, 30, 0.6); cursor: pointer; }
+.rd-col.sel { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal) inset; }
+.rd-col.fixed { cursor: default; opacity: 0.7; border-style: dashed; }
+.rd-n { font: 700 13px var(--disp); color: #cde3e7; white-space: nowrap; }
+.rd-flux { position: relative; width: 26px; height: 130px; border: 1px solid var(--line2); border-radius: 4px; background: #030b0e; overflow: hidden; }
+.rd-flux s { position: absolute; left: 0; right: 0; background: rgba(61, 255, 138, 0.16); border-top: 1px solid rgba(61, 255, 138, 0.6); border-bottom: 1px solid rgba(61, 255, 138, 0.6); }
+.rd-flux i { position: absolute; left: 4px; right: 4px; bottom: 0; background: linear-gradient(0deg, #c8402e, var(--amber)); transition: height 0.2s; }
+.rd-col.ok .rd-flux i { background: linear-gradient(0deg, #1fa65a, var(--green)); }
+.rd-fv, .rd-dv { font: 500 12px var(--mono); color: var(--dim); }
+.rd-col.ok .rd-fv { color: var(--green); }
+.rd-depth { display: flex; flex-direction: column; gap: 2px; }
+.rd-depth i { width: 30px; height: 5px; border-radius: 2px; background: #1a2a30; }
+.rd-depth i.on { background: var(--teal); }
+.rd-bt { display: flex; gap: 4px; }
+.rd-bt .btn { padding: 4px 10px; min-width: 0; }
+.rd-foot { padding: 0 20px 16px; font-size: 12px; color: var(--mute); }
+
+/* Dosimeter (Kernebene) */
+.dos { position: absolute; left: 22px; bottom: 128px; width: 270px; padding: 8px 10px; background: rgba(3, 12, 15, 0.7); border: 1px solid rgba(125, 255, 90, 0.3); border-left: 3px solid #7dff5a; border-radius: 4px; }
+.dos-k { font: 600 11px var(--disp); color: #9dff7a; letter-spacing: 0.08em; text-transform: uppercase; }
+.dos-b { height: 8px; margin: 6px 0 4px; border-radius: 3px; background: rgba(125, 255, 90, 0.12); overflow: hidden; }
+.dos-b i { display: block; height: 100%; width: 0; background: #7dff5a; transition: width 0.3s; }
+.dos-d { font: 500 12px var(--mono); color: #d6ecd0; }
+.dos.warn { border-left-color: var(--amber); border-color: rgba(255, 176, 112, 0.5); }
+.dos.warn .dos-b i { background: var(--amber); } .dos.warn .dos-k { color: var(--amber); }
+.dos.crit { border-color: var(--red); border-left-color: var(--red); animation: pulsew 0.4s ease-in-out infinite alternate; }
+.dos.crit .dos-b i { background: var(--red); } .dos.crit .dos-k { color: var(--red); }

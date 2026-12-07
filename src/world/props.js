@@ -235,7 +235,7 @@ export function planter(c, x, z) {
 export function ceilingLamp(c, x, z, h, group = 'main', o = {}) {
   const M = c.M, y = c.y0 + h;
   c.box(M.metalDark, x, y - 0.06, z, o.w || 1.6, 0.1, 0.35, o.rot || 0, false);
-  const lampMat = { aux: M.lampAux, deck: M.lampDeck, hab: M.lampHab }[group] || M.lampMain;
+  const lampMat = { aux: M.lampAux, deck: M.lampDeck, hab: M.lampHab, core: M.lampCore }[group] || M.lampMain;
   c.box(lampMat, x, y - 0.12, z, (o.w || 1.6) - 0.15, 0.03, 0.25, o.rot || 0, false);
   return c.light({ x, y: y - 0.5, z, color: o.color || 0xdff2ff, intensity: o.k || 9, distance: o.dist || 11, group, flicker: o.flicker || 0 });
 }
