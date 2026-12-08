@@ -202,6 +202,11 @@ export class Game {
     };
     canvas.addEventListener('click', () => { this.audio.init(); if (this.state === 'play') this.requestLock(); });
     window.addEventListener('pointerdown', () => this.audio.init(), { capture: true });
+    // Musik sofort beim Betreten der Seite: Audio gleich anlegen. Erlaubt der Browser das automatische Abspielen
+    // (noch) nicht, startet sie bei der ersten Taste, dem ersten Klick oder der ersten Berührung irgendwo auf der Seite.
+    this.audio.init();
+    for (const ev of ['keydown', 'touchstart', 'mousedown']) window.addEventListener(ev, () => this.audio.init(), { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.audio.init(); });
   }
 
   /* ================================================================ Aufbau */
@@ -511,6 +516,7 @@ export class Game {
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.time += dt;
+    this.countFps(now);
     try {
       this.update(dt);
       this.render(dt);
@@ -518,6 +524,19 @@ export class Game {
       console.error(e);
     }
     this.input.endFrame();
+  }
+
+  /** Bilder pro Sekunde zählen; die Anzeige über „Vitalität“ wird zweimal pro Sekunde erneuert. */
+  countFps(now) {
+    this.fpsFrames = (this.fpsFrames || 0) + 1;
+    if (this.fpsAt === undefined) this.fpsAt = now;
+    const span = now - this.fpsAt;
+    if (span < 500) return;
+    // Nach einer Pause (Tab im Hintergrund) nicht die lange Lücke mitzählen
+    const fps = span > 2000 ? 0 : (this.fpsFrames * 1000) / span;
+    this.fpsFrames = 0;
+    this.fpsAt = now;
+    if (this.settings.fps && fps > 0) this.ui.setFps(fps);
   }
 
   render() {
@@ -1467,6 +1486,7 @@ export class Game {
     this.audio.setVolumes({ master: this.state === 'paused' ? s.master * 0.5 : s.master, music: s.music, sfx: s.sfx });
     this.audio.tts = !!s.tts;
     if (!s.tts) this.audio.stopSpeech();
+    this.ui.showFps?.(!!s.fps);
   }
 
   /* ================================================================ Speichern */

@@ -6,6 +6,7 @@ import { HISTORY, SUMMARY } from '../chapters/history.js';
 import { progressOf, bestOf } from '../game/progress.js';
 import { DIFFICULTIES } from '../game/help.js';
 import { renderSolutions } from './solutions.js';
+import { detectDevice, logRegistration, pingServer, listRegistrations, deleteRegistration, getAdminKey, setAdminKey, startPresence } from '../core/reglog.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (root, sel) => root.querySelector(sel);
@@ -30,6 +31,8 @@ export function installAccountUI(UI) {
       if (b) this.acctAction(b.dataset.acct);
     });
     this.game.accounts.onChange(() => { this.renderAcct(); this.refreshTitle?.(); });
+    // Lebenszeichen an den Server, solange jemand eingeloggt ist (Admin → Benutzer: online/offline)
+    startPresence(this.game.accounts);
     this.renderAcct();
   };
 
@@ -121,10 +124,17 @@ export function installAccountUI(UI) {
       { name: 'pw2', label: 'Passwort wiederholen', type: 'password', ac: 'new-password' },
     ], 'Konto anlegen', async (v) => {
       if (v.pw !== v.pw2) throw new Error('Die Passwörter stimmen nicht überein.');
-      const u = await this.game.accounts.register(v.name, v.email, v.pw);
+      const a = this.game.accounts;
+      const u = await a.register(v.name, v.email, v.pw);
+      // Betriebssystem/Browser am Konto merken und die Registrierung an den Server melden (IP sieht nur der Server).
+      // Läuft im Hintergrund: ohne Server oder PHP geht die Registrierung trotzdem.
+      detectDevice().then((dev) => {
+        a.setMeta(u.id, dev);
+        return logRegistration({ name: u.name, email: u.email, ...dev }).then((ip) => { if (ip) a.setMeta(u.id, { ip }); });
+      }).catch(() => {});
       this.notify(`Konto ${u.name} angelegt${u.role === 'sysadmin' ? ' · Status: Sysadmin' : ''}. Deine Spielstände liegen ab jetzt in deiner eigenen Datei.`, 'item');
       back();
-    }, back, 'Das Konto und deine Spielstand-Datei liegen in diesem Browser. Passwörter werden nur verschlüsselt (gehasht) gespeichert. <button type="button" class="linkbtn" data-sw="1">Schon registriert? Einloggen</button>');
+    }, back, 'Das Konto und deine Spielstand-Datei liegen in diesem Browser. Passwörter werden nur verschlüsselt (gehasht) gespeichert. Bei der Registrierung werden Benutzername, E-Mail-Adresse, IP-Adresse, Betriebssystem und Browser an den Betreiber dieser Seite übermittelt. <button type="button" class="linkbtn" data-sw="1">Schon registriert? Einloggen</button>');
     $(wrap, '[data-sw]').addEventListener('click', () => this.openLogin(back));
     // Sofortige Hinweise beim Tippen
     const live = (name, fn) => form.elements[name].addEventListener('input', (e) => {
@@ -365,27 +375,77 @@ export function installAccountUI(UI) {
     const inGame = () => ['paused', 'ui', 'play'].includes(g.state);
     const wrap = this.modal('admin', `
       <div class="panel-head"><div><div class="panel-kicker">${esc(ROLES[a.role()])} · ${esc(a.current().name)}</div><div class="panel-title">Admin-Bereich</div></div><button class="btn-x" type="button">✕</button></div>
-      <div class="ad-tabs">${[['game', 'Spiel'], ['story', 'Story'], ['users', 'Benutzer'], ['saves', 'Spielstände'], ['solutions', 'Lösungen']].map(([k, l]) => `<button type="button" data-t="${k}">${l}</button>`).join('')}</div>
-      <div class="ad-body"></div>
-      <div class="panel-foot"><span class="ad-msg"></span><button class="btn back" type="button">Zurück</button></div>`, false);
-    const body = $(wrap, '.ad-body'), msg = $(wrap, '.ad-msg');
+      <div class="mgmt-tabs">${[['game', 'Spiel'], ['story', 'Story'], ['users', 'Benutzer'], ['saves', 'Spielstände'], ['solutions', 'Lösungen']].map(([k, l]) => `<button type="button" data-t="${k}">${l}</button>`).join('')}</div>
+      <div class="mgmt-body"></div>
+      <div class="panel-foot"><span class="mgmt-msg"></span><button class="btn back" type="button">Zurück</button></div>`, false);
+    const body = $(wrap, '.mgmt-body'), msg = $(wrap, '.mgmt-msg');
     const say = (t) => { msg.textContent = t; };
     const confirm = { k: null };
     const ask = (k) => { if (confirm.k === k) { confirm.k = null; return true; } confirm.k = k; return false; };
 
+    // Eine Benutzerkarte: Kopfzeile (Name, Rolle, Status, Zeit) und darunter beschriftete Felder, die bei wenig Platz
+    // in die nächste Zeile rutschen. Knöpfe rechts. Passt so in jede Fensterbreite, ohne seitliches Scrollen.
+    const userCard = (o) => {
+      const role = o.role ? `<span class="mgmt-badge role-${o.role}">${esc(ROLES[o.role])}</span>` : '';
+      const state = o.banned ? '<span class="mgmt-badge ban">gesperrt</span>' : '';
+      const fields = o.fields.map(([k, v]) => `<span class="mgmt-kv"><i>${esc(k)}</i>${esc(v || '–')}</span>`).join('');
+      return `<div class="mgmt-u${o.banned ? ' ban' : ''}"${o.title ? ` title="${esc(o.title)}"` : ''}>
+        <div class="mgmt-uh"><b>${esc(o.name)}</b>${o.me ? '<em>(du)</em>' : ''}${role}${state}${o.when ? `<span class="mgmt-when">${o.when}</span>` : ''}</div>
+        <div class="mgmt-uf">${fields}${o.online == null ? '' : `<span class="mgmt-on ${o.online ? 'on' : 'off'}">${o.online ? 'online' : 'offline'}</span>`}</div>
+        ${o.acts ? `<div class="mgmt-act">${o.acts}</div>` : ''}
+      </div>`;
+    };
+    // Registrierungen auf dem Server (api/register-log.php): Status, Admin-Schlüssel, Liste aller Geräte
+    const srv = { loaded: false, busy: false, ping: null, list: null, timer: 0 };
+    /** Anwesenheit eines Namens vom Server: { online, last } oder null (kein Server, kein Schlüssel, nie online). */
+    const pres = (name) => (srv.list?.ok ? srv.list.presence?.[String(name).toLowerCase()] || null : null);
+    const renderSrv = () => {
+      const el = body.querySelector('.mgmt-srv');
+      if (!el) return;
+      const p = srv.ping, l = srv.list, key = getAdminKey();
+      let status, inner = '';
+      if (srv.busy && !p) status = '<span class="mgmt-st">Verbinde mit dem Server …</span>';
+      else if (!p || p.offline) status = `<span class="mgmt-st bad">Server nicht erreichbar${p?.error ? ' (' + esc(p.error) + ')' : ''}.</span>`;
+      else if (p.noPhp) status = '<span class="mgmt-st bad">PHP läuft auf diesem Server nicht (oder api/register-log.php fehlt). Ohne PHP werden keine Registrierungen gespeichert.</span>';
+      else {
+        status = `<span class="mgmt-st good">PHP ${esc(p.php || '')} läuft${p.writable ? '' : ' · <b>Datenordner nicht beschreibbar</b> (api/data braucht Schreibrechte)'}${p.keySet ? '' : ' · <b>kein Admin-Schlüssel eingerichtet</b>'}</span>`;
+        if (!key || l?.status === 403) {
+          inner = `<form class="mgmt-keyf"><label>Admin-Schlüssel<input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx"></label><button class="btn primary" data-srv="savekey" type="submit">Anzeigen</button></form>
+            ${l?.status === 403 ? '<p class="mgmt-note bad">Der Schlüssel stimmt nicht.</p>' : '<p class="mgmt-note">Der Schlüssel schützt E-Mail- und IP-Adressen; er wird nur in diesem Browser gemerkt.</p>'}`;
+        } else if (l?.ok) {
+          const cards = l.entries.map((e) => userCard({
+            name: e.name, when: when(e.t), title: e.ua || '', online: !!pres(e.name)?.online,
+            acts: `<button class="btn danger" data-srvdel="${esc(e.id)}">${confirm.k === 'srv' + e.id ? 'Wirklich?' : 'Löschen'}</button>`,
+            fields: [['E-Mail', e.email], ['IP', e.ip], ['System', e.os], ['Browser', e.browser], ['Zuletzt', pres(e.name)?.last ? when(pres(e.name).last) : '–']],
+          })).join('');
+          inner = `<div class="mgmt-ulist">${cards || '<p class="mgmt-note">Noch keine Registrierungen.</p>'}</div>`;
+        } else if (l) inner = `<p class="mgmt-note bad">${esc(l.error || 'Liste konnte nicht geladen werden.')}</p>`;
+      }
+      const n = srv.list?.ok ? ` (${srv.list.entries.length})` : '';
+      el.innerHTML = `<h3>Registrierungen auf dem Server · alle Geräte${n}</h3><div class="mgmt-srvbar">${status}<span class="mgmt-sp"></span>${p && !p.noPhp && !p.offline && key ? '<button class="btn" data-srv="forget" type="button">Schlüssel vergessen</button>' : ''}<button class="btn" data-srv="reload" type="button">Aktualisieren</button></div>${inner}`;
+    };
+    const loadSrv = async () => {
+      srv.busy = true; renderSrv();
+      srv.ping = await pingServer();
+      const key = getAdminKey();
+      srv.list = srv.ping.ok && key ? await listRegistrations(key) : null;
+      srv.busy = false; srv.loaded = true;
+      // Ganzen Reiter neu zeichnen: auch die Konten dieses Browsers zeigen dann online/offline vom Server
+      if (tab === 'users' && document.body.contains(wrap)) tabs.users(); else renderSrv();
+    };
     const tabs = {
       game: () => {
         const play = inGame();
         body.innerHTML = `
-          <section><h3>Spielerin</h3><div class="ad-grid">
+          <section><h3>Spielerin</h3><div class="mgmt-grid">
             <label class="tog"><input type="checkbox" data-x="god" ${g.god ? 'checked' : ''}>Unverwundbar (kein Schaden, kein Tod)</label>
             <button class="btn" data-x="heal" ${play ? '' : 'disabled'}>Vitalität, O₂, Akku und Erinnerung auffüllen</button>
             <button class="btn" data-x="goal" ${play && g.mission.state.marker ? '' : 'disabled'}>Zum aktuellen Ziel teleportieren</button>
             <button class="btn" data-x="map" ${play ? '' : 'disabled'}>Karte aller Ebenen aufdecken</button>
           </div></section>
-          <section><h3>Gegenstände</h3><div class="ad-grid">${['medkit', 'flare', 'keycardB', 'repairtool', 'tracker', 'dosimeter', 'corecard', 'domecard', 'kellercard', 'recorder'].map((id) => `<button class="btn" data-give="${id}" ${play ? '' : 'disabled'}>+ ${esc(g.itemName(id))}</button>`).join('')}</div></section>
-          ${a.isSys() ? `<section><h3>Kapitel starten</h3><div class="ad-ch">${g.story.ROADMAP.map(([t], i) => `<button class="btn" data-ch="${i + 1}">${i + 1} · ${esc(t)}</button>`).join('')}</div></section>` : ''}
-          ${play ? '' : '<p class="ad-note">Teleport, Auffüllen, Karte und Gegenstände gehen im laufenden Spiel (über das Pausenmenü).</p>'}`;
+          <section><h3>Gegenstände</h3><div class="mgmt-grid">${['medkit', 'flare', 'keycardB', 'repairtool', 'tracker', 'dosimeter', 'corecard', 'domecard', 'kellercard', 'recorder'].map((id) => `<button class="btn" data-give="${id}" ${play ? '' : 'disabled'}>+ ${esc(g.itemName(id))}</button>`).join('')}</div></section>
+          ${a.isSys() ? `<section><h3>Kapitel starten</h3><div class="mgmt-ch">${g.story.ROADMAP.map(([t], i) => `<button class="btn" data-ch="${i + 1}">${i + 1} · ${esc(t)}</button>`).join('')}</div></section>` : ''}
+          ${play ? '' : '<p class="mgmt-note">Teleport, Auffüllen, Karte und Gegenstände gehen im laufenden Spiel (über das Pausenmenü).</p>'}`;
         body.onchange = (e) => { if (e.target.dataset.x === 'god') { g.god = e.target.checked; say(g.god ? 'Unverwundbar an.' : 'Unverwundbar aus.'); } };
         body.onclick = (e) => {
           const b = e.target.closest('button');
@@ -402,11 +462,11 @@ export function installAccountUI(UI) {
         const decs = Object.entries(g.story.DECISIONS);
         const tend = g.story.tendency(f);
         body.innerHTML = `
-          <section><h3>Entscheidungen</h3><p class="ad-note">Ändert die Entscheidungen im aktuellen Spiel; die Tendenz wird daraus neu berechnet.</p>
-          <div class="ad-decs">${decs.map(([k, d]) => `<label><span>Kap. ${d.chapter} · ${esc(d.title)}</span><select data-dec="${k}"><option value="">– offen –</option>${d.options.map((o) => `<option value="${o.id}" ${f['dec_' + k] === o.id ? 'selected' : ''}>${esc(o.label)} (${esc(T[o.id]?.name || o.id)})</option>`).join('')}</select></label>`).join('')}</div>
-          <div class="ad-row"><button class="btn" data-all="truth">Alle: Wahrheit</button><button class="btn" data-all="contain">Alle: Eindämmung</button><button class="btn" data-all="awake">Alle: Erwachen</button><button class="btn" data-all="">Alle offen</button></div>
-          <div class="ad-tend">Tendenz: <b>${esc(tend ? tend.name : '–')}</b> · ${['truth', 'contain', 'awake'].map((k) => `${esc(T[k].name)} ${f['tend_' + k] || 0}`).join(' · ')}</div></section>
-          <section><h3>Enden ansehen</h3><div class="ad-row">${Object.entries(g.story.ENDINGS).map(([k, E]) => `<button class="btn" data-end="${k}">${esc(E.title)}</button>`).join('')}</div></section>`;
+          <section><h3>Entscheidungen</h3><p class="mgmt-note">Ändert die Entscheidungen im aktuellen Spiel; die Tendenz wird daraus neu berechnet.</p>
+          <div class="mgmt-decs">${decs.map(([k, d]) => `<label><span>Kap. ${d.chapter} · ${esc(d.title)}</span><select data-dec="${k}"><option value="">– offen –</option>${d.options.map((o) => `<option value="${o.id}" ${f['dec_' + k] === o.id ? 'selected' : ''}>${esc(o.label)} (${esc(T[o.id]?.name || o.id)})</option>`).join('')}</select></label>`).join('')}</div>
+          <div class="mgmt-row"><button class="btn" data-all="truth">Alle: Wahrheit</button><button class="btn" data-all="contain">Alle: Eindämmung</button><button class="btn" data-all="awake">Alle: Erwachen</button><button class="btn" data-all="">Alle offen</button></div>
+          <div class="mgmt-tend">Tendenz: <b>${esc(tend ? tend.name : '–')}</b> · ${['truth', 'contain', 'awake'].map((k) => `${esc(T[k].name)} ${f['tend_' + k] || 0}`).join(' · ')}</div></section>
+          <section><h3>Enden ansehen</h3><div class="mgmt-row">${Object.entries(g.story.ENDINGS).map(([k, E]) => `<button class="btn" data-end="${k}">${esc(E.title)}</button>`).join('')}</div></section>`;
         body.onchange = (e) => {
           const s = e.target.closest('select[data-dec]');
           if (!s) return;
@@ -423,16 +483,47 @@ export function installAccountUI(UI) {
       },
       users: () => {
         const me = a.current();
-        const rows = a.list().map((u) => {
+        const cards = a.list().map((u) => {
           const can = a.canManage(u.id);
-          return `<tr class="${u.banned ? 'ban' : ''}"><td><b>${esc(u.name)}</b>${u.id === me.id ? ' <em>(du)</em>' : ''}</td><td>${esc(u.email)}</td><td><span class="role-${u.role}">${esc(ROLES[u.role])}</span></td><td>${when(u.created)}</td><td>${when(u.last)}</td><td>${u.banned ? 'gesperrt' : 'aktiv'}</td>
-            <td><div class="ad-act">${can ? `<button class="btn" data-ban="${u.id}">${u.banned ? 'Entsperren' : 'Sperren'}</button>${a.isSys() ? `<button class="btn" data-role="${u.id}">${u.role === 'admin' ? 'Zum Spieler' : 'Zum Admin'}</button>` : ''}<button class="btn danger" data-del="${u.id}">${confirm.k === 'del' + u.id ? 'Wirklich löschen?' : 'Löschen'}</button>` : u.id === SYSADMIN ? '<small>geschützt</small>' : ''}</div></td></tr>`;
+          const acts = can ? `<button class="btn" data-ban="${u.id}">${u.banned ? 'Entsperren' : 'Sperren'}</button>${a.isSys() ? `<button class="btn" data-role="${u.id}">${u.role === 'admin' ? 'Zum Spieler' : 'Zum Admin'}</button>` : ''}<button class="btn danger" data-del="${u.id}">${confirm.k === 'del' + u.id ? 'Wirklich löschen?' : 'Löschen'}</button>` : u.id === SYSADMIN ? '<small>geschützt</small>' : '';
+          return userCard({
+            name: u.name, me: u.id === me.id, role: u.role, banned: u.banned, acts,
+            fields: [['E-Mail', u.email], ['IP', u.ip], ['System', u.os], ['Browser', u.browser], ['Erstellt', when(u.created)], ['Zuletzt', when(Math.max(u.last || 0, pres(u.name)?.last || 0) || null)]],
+            // Mit Server: dessen Status; ohne Server ist nur das eigene, gerade eingeloggte Konto sicher online
+            online: pres(u.name) ? pres(u.name).online : srv.list?.ok ? false : u.id === me.id,
+          });
         }).join('');
-        body.innerHTML = `<section><h3>Konten in diesem Browser (${a.list().length})</h3><div class="scroll"><table class="ad-tbl"><thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Erstellt</th><th>Zuletzt</th><th>Status</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="7">Keine Konten.</td></tr>'}</tbody></table></div>
-          <p class="ad-note">Admins verwalten Spieler; Rollen vergibt nur der Sysadmin. Beim Löschen wird auch die Spielstand-Datei des Kontos entfernt.</p></section>`;
+        body.innerHTML = `<section class="mgmt-srv"></section>
+          <section><h3>Konten in diesem Browser (${a.list().length})</h3><div class="mgmt-ulist">${cards || '<p class="mgmt-note">Keine Konten.</p>'}</div>
+          <p class="mgmt-note">Admins verwalten Spieler; Rollen vergibt nur der Sysadmin. Beim Löschen wird auch die Spielstand-Datei des Kontos entfernt. IP-Adresse und Betriebssystem werden bei der Registrierung erfasst (ältere Konten: –).</p></section>`;
+        renderSrv();
+        if (!srv.loaded && !srv.busy) loadSrv();
+        // Alle 30 Sekunden auffrischen, solange dieser Reiter offen ist und die Liste geladen werden kann
+        if (!srv.timer) srv.timer = setInterval(() => {
+          if (tab !== 'users' || !document.body.contains(wrap)) { clearInterval(srv.timer); srv.timer = 0; return; }
+          if (srv.list?.ok && !srv.busy && !confirm.k) loadSrv();
+        }, 30000);
+        body.onsubmit = (e) => {
+          if (!e.target.closest('.mgmt-keyf')) return;
+          e.preventDefault();
+          const k = e.target.elements.key.value.trim();
+          if (!k) return;
+          setAdminKey(k);
+          loadSrv();
+        };
         body.onclick = (e) => {
           const b = e.target.closest('button');
           if (!b) return;
+          // Server-Liste: nur diesen Abschnitt neu zeichnen
+          if (b.dataset.srv === 'reload') { loadSrv(); return; }
+          if (b.dataset.srv === 'forget') { setAdminKey(''); srv.list = null; renderSrv(); say('Admin-Schlüssel in diesem Browser vergessen.'); return; }
+          if (b.dataset.srv === 'savekey') return; // Absenden über das Formular
+          if (b.dataset.srvdel) {
+            const id = b.dataset.srvdel;
+            if (!ask('srv' + id)) { renderSrv(); return; }
+            deleteRegistration(getAdminKey(), id).then((r) => { say(r.ok ? 'Eintrag gelöscht.' : r.error || 'Löschen fehlgeschlagen.'); loadSrv(); });
+            return;
+          }
           try {
             if (b.dataset.ban) { const u = a.list().find((x) => x.id === b.dataset.ban); a.setBanned(u.id, !u.banned); say(`${u.name} ${u.banned ? 'entsperrt' : 'gesperrt'}.`); }
             if (b.dataset.role) { const u = a.list().find((x) => x.id === b.dataset.role); a.setRole(u.id, u.role === 'admin' ? 'user' : 'admin'); say(`${u.name} ist jetzt ${u.role === 'admin' ? 'Spieler' : 'Admin'}.`); }
@@ -451,8 +542,8 @@ export function installAccountUI(UI) {
         const files = allFiles().filter((f) => f.owner === 'guest' || users[f.owner.slice(2)] || f.slots.some(Boolean) || f.auto);
         body.innerHTML = `<section><h3>Spielstand-Dateien in diesem Browser</h3>${files.map((f) => {
           const id = f.owner.slice(2), who = f.owner === 'guest' ? 'Gast-Datei' : users[id]?.name || `${id} (Konto gelöscht)`;
-          const cell = (s, i) => `<div class="ad-slot">${s ? `<b>${i + 1} · Kap. ${s.chapter}</b><small>${when(s.t)}</small><span><button class="btn" data-load="${f.owner}|${i}" ${inGame() || g.state === 'title' ? '' : 'disabled'}>Laden</button><button class="btn danger" data-rm="${f.owner}|${i}">${confirm.k === 'rm' + f.owner + i ? '?' : 'Leeren'}</button></span>` : `<b>${i + 1}</b><small>leer</small>`}</div>`;
-          return `<div class="ad-file"><div class="ad-fh"><b>${esc(who)}</b><small>${f.updated ? 'geändert ' + when(f.updated) : ''}${f.auto ? ' · automatisch: Kap. ' + (f.auto.flags?.chapter || 1) + ', ' + when(f.auto.t) : ''}</small></div><div class="ad-slots">${f.slots.map(cell).join('')}</div></div>`;
+          const cell = (s, i) => `<div class="mgmt-slot">${s ? `<b>${i + 1} · Kap. ${s.chapter}</b><small>${when(s.t)}</small><span><button class="btn" data-load="${f.owner}|${i}" ${inGame() || g.state === 'title' ? '' : 'disabled'}>Laden</button><button class="btn danger" data-rm="${f.owner}|${i}">${confirm.k === 'rm' + f.owner + i ? '?' : 'Leeren'}</button></span>` : `<b>${i + 1}</b><small>leer</small>`}</div>`;
+          return `<div class="mgmt-file"><div class="mgmt-fh"><b>${esc(who)}</b><small>${f.updated ? 'geändert ' + when(f.updated) : ''}${f.auto ? ' · automatisch: Kap. ' + (f.auto.flags?.chapter || 1) + ', ' + when(f.auto.t) : ''}</small></div><div class="mgmt-slots">${f.slots.map(cell).join('')}</div></div>`;
         }).join('')}</section>`;
         body.onclick = (e) => {
           const b = e.target.closest('button');
@@ -480,11 +571,11 @@ export function installAccountUI(UI) {
     };
     const show = (t) => {
       tab = t; confirm.k = null; say('');
-      wrap.querySelectorAll('.ad-tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
-      body.onclick = body.onchange = null;
+      wrap.querySelectorAll('.mgmt-tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
+      body.onclick = body.onchange = body.onsubmit = null;
       tabs[t]();
     };
-    wrap.querySelectorAll('.ad-tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.t)));
+    wrap.querySelectorAll('.mgmt-tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.t)));
     wrap.querySelectorAll('.btn-x, .back').forEach((b) => b.addEventListener('click', () => back()));
     this.open('admin', wrap, (e) => { if (e.code === 'Escape') { back(); return true; } return false; });
     show(tab);

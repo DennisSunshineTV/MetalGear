@@ -26,7 +26,8 @@ export class AudioEngine {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     let ctx;
-    try { ctx = new AC(); } catch (e) { return; }
+    // Größerer Puffer ('playback'): kein Knacken, wenn ein anderer Tab oder Prozess kurz viel Rechenzeit braucht
+    try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { try { ctx = new AC(); } catch (e2) { return; } }
     this.ctx = ctx;
     this.out = ctx.createDynamicsCompressor();
     this.out.threshold.value = -14;
@@ -53,11 +54,17 @@ export class AudioEngine {
     this.musicRev = ctx.createGain();
     this.musicRev.gain.value = 0.5;
     this.musicRev.connect(this.reverb);
+    // Ein gemeinsames Echo für alle Sonar-Pings. Früher bekam jeder Ping eine eigene Rückkopplungsschleife,
+    // die nie abgebaut wurde: der Audio-Thread rechnete mit jeder Minute mehr und kratzte unter Last.
+    this.echo = ctx.createDelay(1);
+    this.echo.delayTime.value = 0.46;
+    this.echo.connect(this.gain(this.echo, 0.42));
+    this.echo.connect(this.gain(this.musicBus, 0.6));
     this.white = this.makeNoise(2, 'white');
     this.brown = this.makeNoise(4, 'brown');
     this.applyVolumes();
     this.startAmbience();
-    this.musicTimer = setInterval(() => this.musicTick(), 90);
+    this.startTicker();
     this.nextChordAt = ctx.currentTime + 0.5;
     this.nextPingAt = ctx.currentTime + 4;
     this.nextPulseNote = ctx.currentTime;
@@ -68,6 +75,26 @@ export class AudioEngine {
       load();
       window.speechSynthesis.onvoiceschanged = load;
     }
+  }
+
+  /** Taktgeber der Musik. Läuft in einem Web Worker, weil Browser setInterval in Hintergrund-Tabs stark drosseln
+   *  (auf 1× pro Sekunde, später 1× pro Minute) – dann stockte die Musik. Ohne Worker: normales setInterval. */
+  startTicker() {
+    const fallback = () => {
+      if (this.musicTimer) return;
+      this.tickWorker?.terminate?.();
+      this.tickWorker = null;
+      this.musicTimer = setInterval(() => this.musicTick(), 90);
+    };
+    try {
+      const src = 'let id=0;onmessage=(e)=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(0),e.data);};';
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      const w = new Worker(url);
+      w.onmessage = () => this.musicTick();
+      w.onerror = fallback;
+      w.postMessage(90);
+      this.tickWorker = w;
+    } catch (e) { fallback(); }
   }
 
   get t() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -323,22 +350,27 @@ export class AudioEngine {
       tension: [[38, 39, 45, 51], [37, 38, 44, 50]],
       finale: [[38, 45, 53, 57, 64], [41, 48, 57, 60, 67], [43, 50, 58, 62, 69], [45, 52, 61, 64, 71]],
     };
-    if (mood !== 'none' && t >= this.nextChordAt) {
+    // Alles mit Vorlauf planen (bis 1 s): kommt ein Takt verspätet, entsteht trotzdem keine Lücke
+    const AHEAD = 1.0;
+    if (mood !== 'none' && t >= this.nextChordAt - AHEAD) {
       const list = progs[mood] || progs.explore;
       const chord = list[this.chordIdx % list.length];
       this.chordIdx++;
       const len = mood === 'tension' ? 6 : mood === 'finale' ? 7 : 11;
-      this.padChord(chord, t, len, mood);
-      this.nextChordAt = t + len - 1.5;
+      const at = Math.max(this.nextChordAt, t + 0.05);
+      this.padChord(chord, at, len, mood);
+      this.nextChordAt = at + len - 1.5;
     }
     // Sonar-Ping
-    if ((mood === 'deep' || mood === 'menu' || mood === 'explore') && t >= this.nextPingAt) {
-      this.nextPingAt = t + rnd(9, 16);
-      this.sonarPing(t + 0.05, mood === 'menu' ? 0.18 : 0.12);
+    if ((mood === 'deep' || mood === 'menu' || mood === 'explore') && t >= this.nextPingAt - AHEAD) {
+      const at = Math.max(this.nextPingAt, t + 0.05);
+      this.nextPingAt = at + rnd(9, 16);
+      this.sonarPing(at, mood === 'menu' ? 0.18 : 0.12);
     }
     // Spannungsschicht
     if (this.danger > 0.05 && mood !== 'none') {
-      while (this.nextPulseNote < t + 0.25) {
+      if (this.nextPulseNote < t) this.nextPulseNote = t + 0.02;
+      while (this.nextPulseNote < t + 0.6) {
         const nt = Math.max(this.nextPulseNote, t);
         this.pulseNote(nt, this.danger);
         this.nextPulseNote = nt + 0.25;
@@ -378,15 +410,8 @@ export class AudioEngine {
   }
 
   sonarPing(t, v) {
-    const ctx = this.ctx;
     const g = this.gain(this.musicBus, 0);
-    const dl = ctx.createDelay(1);
-    dl.delayTime.value = 0.46;
-    const fb = this.gain(dl, 0.42);
-    g.connect(dl);
-    dl.connect(fb);
-    const dOut = this.gain(this.musicBus, 0.6);
-    dl.connect(dOut);
+    g.connect(this.echo);
     const s = this.gain(this.musicRev, 0.8);
     g.connect(s);
     this.env(g.gain, t, 0.005, v, 1.6);

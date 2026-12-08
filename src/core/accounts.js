@@ -2,6 +2,8 @@
 // im Klartext gespeichert, sondern als PBKDF2-Hash (SHA-256, eigenes Salz je Konto).
 // Jedes Konto hat seine eigene Spielstand-Datei (siehe game/saves.js), niemand überschreibt die eines anderen.
 
+import { pbkdf2Sha256 } from './pbkdf2.js';
+
 const KEY = 'abyssal.accounts.v1';
 const SESSION = 'abyssal.session.v1';
 /** Dieses Konto ist immer Sysadmin; die Rolle kann ihm niemand nehmen. */
@@ -28,10 +30,26 @@ export function checkPassword(p) {
   return '';
 }
 
+/** PBKDF2-Hash des Passworts. crypto.subtle gibt es nur über https oder localhost; ohne sichere Verbindung
+ *  (z. B. http://192.168…) rechnet dieselbe Funktion in reinem JavaScript, mit gleichem Ergebnis. */
 async function derive(pw, salt) {
-  if (!globalThis.crypto?.subtle) throw new Error('Konten brauchen eine sichere Verbindung (https oder localhost).');
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, key, 256));
+  const bytes = new TextEncoder().encode(pw);
+  if (globalThis.crypto?.subtle) {
+    try {
+      const key = await crypto.subtle.importKey('raw', bytes, 'PBKDF2', false, ['deriveBits']);
+      return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, key, 256));
+    } catch (e) { /* weiter mit der eigenen Umsetzung */ }
+  }
+  await new Promise((r) => setTimeout(r, 0)); // Oberfläche (z. B. deaktivierter Knopf) erst zeichnen lassen
+  return hex(pbkdf2Sha256(bytes, salt, ITER, 32));
+}
+
+/** Zufälliges Salz; getRandomValues gibt es auch ohne sichere Verbindung. */
+function randomSalt() {
+  const s = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(s);
+  else for (let i = 0; i < 16; i++) s[i] = Math.floor(Math.random() * 256);
+  return s;
 }
 
 export class Accounts {
@@ -52,7 +70,14 @@ export class Accounts {
 
   /** Das eingeloggte Konto (ohne Hash) oder null. */
   current() { const u = this.cur && this.db.users[this.cur]; return u ? this.pub(this.cur, u) : null; }
-  pub(id, u) { return { id, name: u.name, email: u.email, role: u.role, banned: !!u.banned, created: u.created, last: u.last || null }; }
+  pub(id, u) { return { id, name: u.name, email: u.email, role: u.role, banned: !!u.banned, created: u.created, last: u.last || null, os: u.os || '', browser: u.browser || '', ip: u.ip || '' }; }
+  /** Geräteangaben zur Registrierung (Betriebssystem, Browser, IP vom Server) am Konto merken. */
+  setMeta(id, meta) {
+    const u = this.db.users[id];
+    if (!u) return;
+    for (const k of ['os', 'browser', 'ip']) if (meta[k]) u[k] = String(meta[k]).slice(0, 80);
+    this.save();
+  }
   /** Schlüssel der eigenen Spielstand-Datei: je Konto eine, ohne Konto „guest“. */
   owner() { return this.cur ? 'u.' + this.cur : 'guest'; }
   role() { return this.current()?.role || null; }
@@ -67,7 +92,7 @@ export class Accounts {
     const id = name.toLowerCase();
     if (this.db.users[id]) throw new Error('Dieser Benutzername ist schon vergeben.');
     if (Object.values(this.db.users).some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('Mit dieser E-Mail-Adresse gibt es schon ein Konto.');
-    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const salt = randomSalt();
     const hash = await derive(pw, salt);
     this.db.users[id] = { name, email, salt: hex(salt), hash, role: id === SYSADMIN ? 'sysadmin' : 'user', banned: false, created: Date.now(), last: Date.now() };
     if (!this.save()) { delete this.db.users[id]; throw new Error('Der Browser-Speicher ist voll oder gesperrt.'); }

@@ -13,6 +13,7 @@ import { MAP_VIEW10 } from '../chapters/ch10/layout.js';
 import { MAP_VIEW11 } from '../chapters/ch11/layout.js';
 import { MAP_VIEW12 } from '../chapters/ch12/layout.js';
 import { installAccountUI } from './account.js';
+import { defaultSettings } from '../core/engine.js';
 import { helpState, puzzleTips } from '../game/help.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -62,6 +63,7 @@ export class UI {
         <div class="zone"></div>
         <div class="toasts"></div>
         <div class="vitals">
+          <div class="fps hidden"><span class="fps-v">--</span> FPS</div>
           <div class="vit hp"><span class="vl">Vitalität</span><div class="bar"><i></i></div><span class="vv"></span></div>
           <div class="vit o2"><span class="vl">O₂</span><div class="bar"><i></i></div><span class="vv"></span></div>
           <div class="vit bat"><span class="vl">Akku</span><div class="bar"><i></i></div><span class="vv"></span></div>
@@ -87,7 +89,7 @@ export class UI {
         <div class="mnd hidden"><div class="mnd-k">Erinnerung</div><div class="mnd-b"><i></i></div><div class="mnd-d"></div></div>
       </div>
       <div class="subs hidden"><div class="sub-n"></div><div class="sub-t"></div></div>
-      <div class="banner hidden"><div class="bn-k">Neues Ziel</div><div class="bn-t"></div></div>
+      <div class="goalnote hidden"><div class="bn-k">Neues Ziel</div><div class="bn-t"></div></div>
       <div id="title" class="screen title hidden">
         <div class="tt-wrap">
           <div class="tt-logo"><span class="tt-a">ABYSSAL</span><span class="tt-b">THE LOST SIGNAL</span></div>
@@ -129,11 +131,11 @@ export class UI {
     this.el = {
       hud: $(r, '#hud'), objT: $(r, '.obj-t'), objL: $(r, '.obj-l'), obj: $(r, '.obj'),
       cmpStrip: $(r, '.cmp-strip'), cmpMark: $(r, '.cmp-mark'), cmpHelp: $(r, '.cmp-mark.help'), objTip: $(r, '.obj-tip'), objTipT: $(r, '.obj-tip span'), hmk: $(r, '.marker.help'), hmkT: $(r, '.marker.help .mk-t'), hmkD: $(r, '.marker.help .mk-d'), zone: $(r, '.zone'), toasts: $(r, '.toasts'),
-      hp: $(r, '.vit.hp'), o2: $(r, '.vit.o2'), bat: $(r, '.vit.bat'), quick: $(r, '.quick'),
+      fps: $(r, '.fps'), fpsV: $(r, '.fps-v'), hp: $(r, '.vit.hp'), o2: $(r, '.vit.o2'), bat: $(r, '.vit.bat'), quick: $(r, '.quick'),
       cross: $(r, '.cross'), ring: $(r, '.cross .ring circle'), eye: $(r, '.eye'), eyeFill: $(r, '.eye .ef'),
       prompt: $(r, '.prompt'), scanp: $(r, '.scanp'), marker: $(r, '.marker'), mkT: $(r, '.mk-t'), mkD: $(r, '.mk-d'),
       lockhint: $(r, '.lockhint'), subs: $(r, '.subs'), subN: $(r, '.sub-n'), subT: $(r, '.sub-t'),
-      banner: $(r, '.banner'), bnT: $(r, '.bn-t'), title: $(r, '#title'), intro: $(r, '#intro'), inCard: $(r, '.in-card'),
+      banner: $(r, '.goalnote'), bnT: $(r, '.bn-t'), title: $(r, '#title'), intro: $(r, '#intro'), inCard: $(r, '.in-card'),
       fade: $(r, '#fade'), panels: $(r, '#panels'), touch: $(r, '#touch'),
       trk: $(r, '.trk'), trkBars: [...r.querySelectorAll('.trk-b i')], trkD: $(r, '.trk-d'), dos: $(r, '.dos'), dosBar: $(r, '.dos-b i'), dosD: $(r, '.dos-d'),
       thm: $(r, '.thm'), thmBar: $(r, '.thm-b i'), thmD: $(r, '.thm-d'), thmK: $(r, '.thm-k'),
@@ -434,6 +436,17 @@ export class UI {
       e.mnd.classList.toggle('warn', v < 40 && v >= 15);
       e.mnd.classList.toggle('crit', v < 15);
     }
+  }
+
+  /** FPS-Anzeige über „Vitalität“ ein- oder ausblenden. */
+  showFps(on) {
+    this.el.fps.classList.toggle('hidden', !on);
+    if (!on) this.el.fpsV.textContent = '--';
+  }
+  setFps(fps) {
+    const v = Math.round(fps);
+    this.el.fpsV.textContent = v;
+    this.el.fps.classList.toggle('low', v < 30);
   }
 
   notify(text, kind = '') {
@@ -933,28 +946,43 @@ export class UI {
         <label>Musik<input type="range" min="0" max="1" step="0.05" data-k="music"><output></output></label>
         <label>Effekte<input type="range" min="0" max="1" step="0.05" data-k="sfx"><output></output></label>
         <div class="set-row">Grafikqualität<div class="seg" data-k="quality"><button data-v="niedrig">Niedrig</button><button data-v="mittel">Mittel</button><button data-v="hoch">Hoch</button></div></div>
+        <div class="set-row">FPS-Anzeige<div class="seg seg-fps" data-k="fps"><button data-v="1">Einschalten</button><button data-v="0">Ausschalten</button></div></div>
         <label class="tog"><input type="checkbox" data-k="invertY">Maus-Y umkehren</label>
         <label class="tog"><input type="checkbox" data-k="marker">Zielmarkierung anzeigen</label>
         <label class="tog"><input type="checkbox" data-k="headBob">Kamerabewegung beim Gehen</label>
         <label class="tog"><input type="checkbox" data-k="tts">Funksprüche vorlesen (Sprachausgabe des Browsers)</label>
       </div>
-      <div class="panel-foot"><button class="btn back">Zurück</button></div>`, false);
+      <div class="panel-foot"><button class="btn set-reset" type="button">Standard-Einstellungen zurücksetzen</button><button class="btn back">Zurück</button></div>`, false);
     const fmt = (k, v) => (k === 'fov' ? v + '°' : k === 'sensitivity' ? (+v).toFixed(2) : Math.round(v * 100) + ' %');
-    wrap.querySelectorAll('input[type=range]').forEach((inp) => {
+    const ranges = [...wrap.querySelectorAll('input[type=range]')], checks = [...wrap.querySelectorAll('input[type=checkbox]')];
+    const seg = $(wrap, '.seg[data-k=quality]'), segFps = $(wrap, '.seg-fps');
+    const segSel = () => {
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === s.quality));
+      segFps.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', (b.dataset.v === '1') === !!s.fps));
+    };
+    // Alle Regler, Häkchen und die Grafikqualität auf den aktuellen Stand bringen
+    const fill = () => {
+      for (const inp of ranges) { inp.value = s[inp.dataset.k]; inp.nextElementSibling.textContent = fmt(inp.dataset.k, s[inp.dataset.k]); }
+      for (const inp of checks) inp.checked = !!s[inp.dataset.k];
+      segSel();
+    };
+    ranges.forEach((inp) => {
       const k = inp.dataset.k, out = inp.nextElementSibling;
-      inp.value = s[k];
-      out.textContent = fmt(k, s[k]);
       inp.addEventListener('input', () => { s[k] = +inp.value; out.textContent = fmt(k, s[k]); g.applySettings(); });
     });
-    wrap.querySelectorAll('input[type=checkbox]').forEach((inp) => {
+    checks.forEach((inp) => {
       const k = inp.dataset.k;
-      inp.checked = !!s[k];
       inp.addEventListener('change', () => { s[k] = inp.checked; g.applySettings(); });
     });
-    const seg = $(wrap, '.seg');
-    const segSel = () => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === s.quality));
     seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.quality = b.dataset.v; segSel(); g.applySettings(); }));
-    segSel();
+    segFps.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.fps = b.dataset.v === '1'; segSel(); g.applySettings(); }));
+    $(wrap, '.set-reset').addEventListener('click', () => {
+      Object.assign(s, defaultSettings());
+      fill();
+      g.applySettings();
+      this.notify('Standard-Einstellungen wiederhergestellt.');
+    });
+    fill();
     $(wrap, '.back').addEventListener('click', () => { this.closePanel(true); back ? back() : this.game.onPanel(false); });
     this.open('settings', wrap, (e) => { if (e.code === 'Escape') { this.closePanel(true); back ? back() : this.game.onPanel(false); return true; } return false; });
     wrap.querySelectorAll('.btn-x').forEach((b) => b.addEventListener('click', () => { this.closePanel(true); back ? back() : this.game.onPanel(false); }));

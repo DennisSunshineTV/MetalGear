@@ -106,22 +106,27 @@ export const Storage = {
   },
 };
 
+/** Standard-Einstellungen (Einstellungen → „Standard-Einstellungen zurücksetzen“). */
 export const DEFAULT_SETTINGS = {
   sensitivity: 1,
   invertY: false,
   fov: 70,
   master: 0.8,
   music: 0.55,
-  sfx: 0.9,
+  sfx: 0.8,
   quality: 'mittel',
   marker: true,
-  tts: false,
+  tts: true,
   headBob: true,
+  fps: false,
 };
-export function loadSettings() {
+/** Standardwerte für dieses Gerät (Touch-Geräte starten mit niedriger Grafikqualität). */
+export function defaultSettings() {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const base = { ...DEFAULT_SETTINGS, quality: coarse ? 'niedrig' : 'mittel' };
-  return { ...base, ...(Storage.get('abyssal.settings') || {}) };
+  return { ...DEFAULT_SETTINGS, quality: coarse ? 'niedrig' : DEFAULT_SETTINGS.quality };
+}
+export function loadSettings() {
+  return { ...defaultSettings(), ...(Storage.get('abyssal.settings') || {}) };
 }
 export function saveSettings(s) { Storage.set('abyssal.settings', s); }
 
@@ -257,11 +262,27 @@ const FinalShader = {
   `,
 };
 
+/**
+ * Grafikstufen. Die Renderauflösung richtet sich nach dem Bildschirm:
+ * res = Anteil der echten Bildschirmauflösung, min = Untergrenze (Hoch rendert
+ * auch auf normalen Monitoren mindestens 1,5-fach = Supersampling), max = Obergrenze,
+ * budget = höchstens so viele Pixel pro Bild, damit große Monitore flüssig bleiben.
+ */
 export const QUALITY = {
-  niedrig: { pr: 0.75, bloom: false, shadows: false, samples: 0, shadowSize: 512, particles: 0.5 },
-  mittel: { pr: 1, bloom: true, shadows: true, samples: 2, shadowSize: 1024, particles: 1 },
-  hoch: { pr: 1.5, bloom: true, shadows: true, samples: 4, shadowSize: 2048, particles: 1.4 },
+  niedrig: { res: 0.7, max: 1, budget: 2.2e6, bloom: false, shadows: false, samples: 0, shadowSize: 512, particles: 0.5 },
+  mittel: { res: 1, max: 1.5, budget: 4.2e6, bloom: true, shadows: true, samples: 2, shadowSize: 1024, particles: 1 },
+  hoch: { res: 1, min: 1.5, max: 2, budget: 7e6, bloom: true, shadows: true, samples: 4, shadowSize: 2048, particles: 1.4 },
 };
+
+/** Pixelverhältnis für eine Stufe bei der aktuellen Fenstergröße. */
+export function pixelRatioFor(q, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  let pr = dpr * q.res;
+  if (q.min) pr = Math.max(pr, q.min);
+  if (q.max) pr = Math.min(pr, q.max);
+  if (q.budget && w * h * pr * pr > q.budget) pr = Math.sqrt(q.budget / (w * h));
+  return Math.max(0.5, pr);
+}
 
 export class GameRenderer {
   constructor(canvas) {
@@ -289,8 +310,8 @@ export class GameRenderer {
     this.qualityName = QUALITY[name] ? name : 'mittel';
     this.quality = QUALITY[this.qualityName];
     const r = this.renderer;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality.pr));
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    r.setPixelRatio(pixelRatioFor(this.quality, w, h));
     r.setSize(w, h, false);
     const pr = r.getPixelRatio();
     const target = new THREE.WebGLRenderTarget(Math.floor(w * pr), Math.floor(h * pr), {
@@ -309,6 +330,11 @@ export class GameRenderer {
 
   resize() {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const want = pixelRatioFor(this.quality, w, h);
+    if (Math.abs(want - this.renderer.getPixelRatio()) > 0.01) {
+      this.renderer.setPixelRatio(want);
+      this.composer.setPixelRatio(want);
+    }
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
