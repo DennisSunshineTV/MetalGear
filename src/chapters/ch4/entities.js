@@ -168,7 +168,11 @@ export class Npc extends Entity {
     this.headYaw = 0;
     this.reset();
   }
-  shown() { const f = this.flags; return (f.chapter || 1) >= 4 && (!this.spec.show || !!f[this.spec.show]); }
+  shown() {
+    const f = this.flags, s = this.spec;
+    return (f.chapter || 1) >= (s.minCh || 4) && (!s.show || !!f[s.show]) && !(s.hide && f[s.hide]);
+  }
+  slumped() { return !!(this.spec.slumpFlag && this.flags[this.spec.slumpFlag]); }
   on(floor) { return floor === this.floor && this.shown(); }
   get scannable() { return this.shown() && this.spec.scan ? this.spec.scan : null; }
   reset() {
@@ -184,15 +188,17 @@ export class Npc extends Entity {
     const d = Math.hypot(p.pos.x - this.spec.x, p.pos.z - this.spec.z);
     this.talkT = Math.max(0, this.talkT - dt);
     const cur = this.game.cur;
-    if (cur && cur.who === (this.id === 'adeyemi' ? 'ADEYEMI' : 'WREN') && d < 8) this.talkT = 0.4;
+    if (cur && cur.who === (this.spec.speaker || (this.id === 'adeyemi' ? 'ADEYEMI' : 'WREN')) && d < 8) this.talkT = 0.4;
+    const slump = this.slumped();
+    if (slump) this.talkT = 0;
     const want = d < 6 ? angleDiff(this.yaw, Math.atan2(p.pos.x - this.spec.x, p.pos.z - this.spec.z)) : 0;
     this.headYaw = damp(this.headYaw, Math.abs(want) < 1.6 ? want : 0, 2, dt);
-    this.model.animate(dt, { speed: 0, sit: this.sit, talk: this.talkT > 0, headYaw: this.headYaw, headPitch: this.sit ? 0.1 : 0, glow: 0, pulse });
+    this.model.animate(dt, { speed: 0, sit: this.sit, slump, talk: this.talkT > 0, headYaw: slump ? 0 : this.headYaw, headPitch: this.sit ? 0.1 : 0, glow: 0, pulse });
     this.model.group.position.set(this.spec.x, this.by, this.spec.z);
     this.model.group.rotation.y = this.yaw;
   }
   focus() { return this.pos; }
-  prompt() { return this.spec.prompt || 'Ansprechen'; }
+  prompt() { return this.slumped() ? null : this.spec.prompt || 'Ansprechen'; }
   interact() {
     this.game.player.reachT = 0.4;
     this.talkT = 3;

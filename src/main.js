@@ -15,6 +15,20 @@ function showError(err) {
   }
 }
 
+// Nur auf dem lokalen Entwicklungsserver (localhost:5173), genau einmal: alle Spielstände löschen
+// (Dateien aller Konten, Gast-Datei, alte Speicherstände). Konten und Einstellungen bleiben.
+if (import.meta.env.DEV) {
+  try {
+    const MARK = 'abyssal.devreset.2026-12-08';
+    if (!localStorage.getItem(MARK)) {
+      const keys = Object.keys(localStorage).filter((k) => /^abyssal.(file.v1.|save.v1$|auto.v1$)/.test(k));
+      for (const k of keys) localStorage.removeItem(k);
+      localStorage.setItem(MARK, '1');
+      console.info(`ABYSSAL: ${keys.length} Spielstand-Datei(en) gelöscht.`);
+    }
+  } catch (e) { /* Speicher gesperrt */ }
+}
+
 function start(hot) {
   try {
     const canvas = document.getElementById('game');

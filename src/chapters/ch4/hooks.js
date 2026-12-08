@@ -6,6 +6,13 @@ import { CH1_DONE, CH2_DONE } from '../ch2/hooks.js';
 import { CH3_DONE } from '../ch3/hooks.js';
 import './entities.js';
 
+/** Stand nach Kapitel 4 (ohne Entscheidungen), falls Kapitel 5 direkt gestartet wird. */
+export const CH4_DONE = {
+  coreShaftOpen: true, coreVisited: true, metAdeyemi: true, coolantOn: true, rodsSet: true, rodsPulled: true, relayOpen: true, ch4Done: true,
+  picked_dosimeter: true, saidRingAlert: true, saidCoolRead: true, saidRelayRead: true, saidCoreRead: true,
+  trig_ringSeen: true, trig_coreArrive: true, trig_coreEnter: true, trig_coolEnter: true, trig_rodsEnter: true, trig_relayEnter: true, trig_shelterEnter: true,
+};
+
 const once = (g, flag, dlg) => { if (!g.flags[flag]) { g.flags[flag] = true; g.dialogue(dlg); return true; } return false; };
 const ch = (g) => g.flags.chapter || 1;
 

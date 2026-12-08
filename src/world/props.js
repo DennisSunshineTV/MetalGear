@@ -581,7 +581,6 @@ export function capsule(c, x, y, z) {
     const a = -0.5 + i * 0.5;
     c.geo(G.sphere, M.lampExt, x + Math.sin(a) * 1.55, y + 2.3, z - Math.cos(a) * 1.55, 0.35, 0.35, 0.12, a, 0, 0, false);
   }
-  c.geo(G.cyl8, M.metalDark, x, y + 32, z, 0.08, 56, 0.08, 0, 0, 0, false);
   c.light({ x, y: y + 4.2, z: z - 2.6, color: 0xd8f4ff, intensity: 18, distance: 14, group: 'always' });
   c.circle(x, z, 1.8, 4);
   c.scan('capsule', x, y + 2, z, 14);

@@ -1,14 +1,28 @@
 // Benutzeroberfläche: HUD, Menüs, Terminal, Inventar mit Karte/Logbuch/Scans, Untertitel und Touch-Steuerung.
-import { openKeypad, openCircuit, openSignal, openBallast, openPower, openRadio, openRods } from './puzzles.js';
+import { openKeypad, openCircuit, openSignal, openBallast, openPower, openRadio, openRods, openResonance, openSpectrum, openNutrient, openValves, openHeat, openRings, openCipher } from './puzzles.js';
 import { T } from '../world/grid.js';
 import { MAP_VIEW2 } from '../chapters/ch2/layout.js';
 import { MAP_VIEW3 } from '../chapters/ch3/layout.js';
 import { MAP_VIEW4 } from '../chapters/ch4/layout.js';
+import { MAP_VIEW5 } from '../chapters/ch5/layout.js';
+import { MAP_VIEW6 } from '../chapters/ch6/layout.js';
+import { MAP_VIEW7 } from '../chapters/ch7/layout.js';
+import { MAP_VIEW8 } from '../chapters/ch8/layout.js';
+import { MAP_VIEW9 } from '../chapters/ch9/layout.js';
+import { MAP_VIEW10 } from '../chapters/ch10/layout.js';
+import { MAP_VIEW11 } from '../chapters/ch11/layout.js';
+import { MAP_VIEW12 } from '../chapters/ch12/layout.js';
+import { installAccountUI } from './account.js';
+import { helpState, puzzleTips } from '../game/help.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (root, sel) => root.querySelector(sel);
 
 const ICONS = {
+  bag: '<svg viewBox="0 0 48 48"><rect x="7" y="16" width="34" height="22" rx="4" fill="#2a3a48" stroke="#9fb3ba" stroke-width="2"/><rect x="7" y="22" width="34" height="4" fill="#d9b21c"/><path d="M17 16v-4h14v4" stroke="#9fb3ba" stroke-width="2.5" fill="none"/></svg>',
+  flare: '<svg viewBox="0 0 48 48"><g transform="rotate(-35 24 24)"><rect x="20" y="8" width="8" height="30" rx="2" fill="#d8261c" stroke="#20292e" stroke-width="1.5"/><rect x="20" y="32" width="8" height="6" rx="1" fill="#20292e"/><circle cx="24" cy="8" r="5" fill="#ff7a4a"/><circle cx="24" cy="8" r="9" fill="#ff5a3a" opacity="0.25"/></g></svg>',
+  sample: '<svg viewBox="0 0 48 48"><rect x="16" y="8" width="16" height="32" rx="4" fill="#20292e" stroke="#b9c4c8" stroke-width="2"/><rect x="14" y="6" width="20" height="5" rx="1.5" fill="#b9c4c8"/><path d="M24 36 L20 24 L23 26 L24 14 L26 25 L29 22 Z" fill="#3ee8da"/><circle cx="24" cy="24" r="9" fill="#3ee8da" opacity="0.18"/></svg>',
+  badge: '<svg viewBox="0 0 48 48"><rect x="10" y="14" width="28" height="20" rx="3" fill="#b9c4c8" stroke="#20292e" stroke-width="2"/><rect x="13" y="18" width="8" height="10" rx="1" fill="#4a5a60"/><rect x="24" y="19" width="11" height="2.5" fill="#20292e"/><rect x="24" y="24" width="8" height="2" fill="#6ff4ff"/><path d="M24 14 V6" stroke="#20292e" stroke-width="2"/><path d="M30 35 l4 5 M18 35 l-3 6" stroke="#6a4a3a" stroke-width="1.5"/></svg>',
   scanner: '<svg viewBox="0 0 48 48"><rect x="12" y="6" width="24" height="36" rx="4" fill="#20292e" stroke="#5ff7e8" stroke-width="2"/><rect x="16" y="11" width="16" height="12" rx="2" fill="#0b3a3e"/><path d="M17 20l4-5 4 4 3-3 3 4" stroke="#5ff7e8" stroke-width="1.6" fill="none"/><circle cx="24" cy="33" r="4" fill="#5ff7e8"/></svg>',
   drive: '<svg viewBox="0 0 48 48"><rect x="8" y="14" width="32" height="20" rx="3" fill="#20292e" stroke="#9fb3ba" stroke-width="2"/><rect x="12" y="19" width="14" height="10" rx="1" fill="#0b3a3e"/><circle cx="33" cy="24" r="2.5" fill="#5ff7e8"/></svg>',
   medkit: '<svg viewBox="0 0 48 48"><rect x="7" y="13" width="34" height="25" rx="4" fill="#e9eeee"/><rect x="18" y="8" width="12" height="6" rx="2" fill="none" stroke="#9aa6a8" stroke-width="2"/><rect x="21" y="17" width="6" height="17" fill="#1fa65a"/><rect x="15.5" y="22.5" width="17" height="6" fill="#1fa65a"/></svg>',
@@ -16,11 +30,12 @@ const ICONS = {
   card: '<svg viewBox="0 0 48 48"><rect x="7" y="13" width="34" height="22" rx="3" fill="#d6dde0"/><rect x="7" y="18" width="34" height="4" fill="#3aa8ff"/><rect x="11" y="26" width="12" height="5" rx="1" fill="#8a969a"/><text x="33" y="32" font-size="7" font-family="sans-serif" font-weight="700" fill="#23495a">B</text></svg>',
   tool: '<svg viewBox="0 0 48 48"><rect x="8" y="20" width="22" height="9" rx="2" fill="#d2562c"/><rect x="29" y="22.5" width="13" height="4" rx="1" fill="#a9b3b8"/><rect x="11" y="28" width="7" height="12" rx="2" fill="#15181a"/></svg>',
   dosimeter: '<svg viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="36" rx="4" fill="#d9b21c" stroke="#20292e" stroke-width="2"/><rect x="17" y="11" width="14" height="10" rx="1.5" fill="#0c2a12"/><path d="M19 18l3-3 2 2 3-4" stroke="#7dff5a" stroke-width="1.5" fill="none"/><circle cx="24" cy="31" r="5" fill="#20292e"/><path d="M24 31l-3.5-4.5h7z M24 31l5 1.5-2 3.8z M24 31l-5 1.5 2 3.8z" fill="#d9b21c"/></svg>',
+  recorder: '<svg viewBox="0 0 48 48"><rect x="14" y="6" width="20" height="36" rx="4" fill="#d9b21c" stroke="#20292e" stroke-width="2"/><rect x="18" y="11" width="12" height="9" rx="1.5" fill="#1b2a2e"/><path d="M19 16h2l1-3 2 6 1-3h4" stroke="#5ff7e8" stroke-width="1.2" fill="none"/><circle cx="24" cy="30" r="5" fill="#20292e"/><circle cx="24" cy="30" r="2" fill="#d8261c"/></svg>',
   tracker: '<svg viewBox="0 0 48 48"><rect x="11" y="8" width="26" height="34" rx="5" fill="#20292e" stroke="#ffb070" stroke-width="2"/><circle cx="24" cy="22" r="9" fill="#0b2a2e" stroke="#5ff7e8" stroke-width="1.4"/><path d="M24 22 L30 16" stroke="#5ff7e8" stroke-width="1.6"/><circle cx="27" cy="25" r="1.8" fill="#ffb070"/><rect x="16" y="35" width="16" height="3" rx="1" fill="#5ff7e8"/></svg>',
 };
 
-const SURF_NAMES = { 0: 'Station', 1: 'Höhlen · −18 m', 2: 'Unterdeck · −8 m', 3: 'Wohnmodul Thetis · −12 m', 4: 'Kernebene · −26 m' };
-const MAP_VIEWS = { 0: [12, 50, 158, 146], 1: [40, 20, 150, 76], 2: MAP_VIEW2, 3: MAP_VIEW3, 4: MAP_VIEW4 };
+const SURF_NAMES = { 0: 'Station', 1: 'Höhlen · −18 m', 2: 'Unterdeck · −8 m', 3: 'Wohnmodul Thetis · −12 m', 4: 'Kernebene · −26 m', 5: 'Tiefe Höhlen · −44 m', 6: 'Funkkuppel · +7 m', 7: 'Labor Null · −34 m', 8: 'Bohrstollen 12 · −40 m', 9: 'Der Graben · −96 m', 10: 'Der Ursprung · −138 m', 11: 'ARGUS · über dem Graben' };
+const MAP_VIEWS = { 0: [12, 50, 158, 146], 1: [40, 20, 150, 76], 2: MAP_VIEW2, 3: MAP_VIEW3, 4: MAP_VIEW4, 5: MAP_VIEW5, 6: MAP_VIEW6, 7: MAP_VIEW7, 8: MAP_VIEW8, 9: MAP_VIEW9, 10: MAP_VIEW10, 11: MAP_VIEW11, 12: MAP_VIEW12 };
 
 export class UI {
   constructor(game, root) {
@@ -33,15 +48,17 @@ export class UI {
     this.touch = false;
     this.lastPauseAt = 0;
     this.build();
+    this.setupAccount();
     window.addEventListener('keydown', (e) => this.onKey(e), true);
+    window.addEventListener('resize', () => this.placeBesideTitle());
   }
 
   /* ------------------------------------------------------------ Aufbau */
   build() {
     this.root.innerHTML = `
       <div id="hud" class="hud hidden">
-        <div class="obj"><div class="obj-k">Ziel</div><div class="obj-t"></div><ul class="obj-l"></ul></div>
-        <div class="compass"><div class="cmp-strip"></div><div class="cmp-mark"></div><div class="cmp-center"></div></div>
+        <div class="obj"><div class="obj-k">Ziel</div><div class="obj-t"></div><ul class="obj-l"></ul><div class="obj-tip hidden"><b>Tipp</b><span></span></div></div>
+        <div class="compass"><div class="cmp-strip"></div><div class="cmp-mark"></div><div class="cmp-mark help"></div><div class="cmp-center"></div></div>
         <div class="zone"></div>
         <div class="toasts"></div>
         <div class="vitals">
@@ -54,32 +71,41 @@ export class UI {
           <div class="qk" data-k="flash"><b>Q</b><span>Impuls</span></div>
           <div class="qk" data-k="scan"><b>R</b><span>Scan</span></div>
           <div class="qk" data-k="med"><b>H</b><span>Med-Set <em>0</em></span></div>
+          <div class="qk hidden" data-k="flare"><b>G</b><span>Fackel <em>0</em></span></div>
         </div>
         <div class="cross"><div class="dot"></div><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/></svg></div>
         <div class="eye"><svg viewBox="0 0 40 24"><path d="M2 12 Q20 -6 38 12 Q20 30 2 12Z" class="eo"/><clipPath id="eyeclip"><path d="M2 12 Q20 -6 38 12 Q20 30 2 12Z"/></clipPath><rect class="ef" x="0" y="0" width="40" height="24" clip-path="url(#eyeclip)"/><circle cx="20" cy="12" r="4.5" class="ep"/></svg><span class="ex">!</span></div>
         <div class="prompt"></div>
         <div class="scanp"></div>
         <div class="marker"><div class="mk-d"></div><div class="mk-t"></div></div>
+        <div class="marker help"><div class="mk-d"></div><div class="mk-t"></div></div>
         <div class="lockhint hidden">Klicke ins Bild, um weiterzuspielen</div>
         <div class="trk hidden"><div class="trk-k">Signaturtracker</div><div class="trk-b"><i></i><i></i><i></i><i></i><i></i></div><div class="trk-d"></div></div>
         <div class="dos hidden"><div class="dos-k">Dosimeter</div><div class="dos-b"><i></i></div><div class="dos-d"></div></div>
+        <div class="thm hidden"><div class="thm-k">Körperwärme</div><div class="thm-b"><i></i></div><div class="thm-d"></div></div>
+        <div class="pls hidden"><div class="pls-k">Puls des Ursprungs</div><div class="pls-b"><i></i></div><div class="pls-d"></div></div>
+        <div class="mnd hidden"><div class="mnd-k">Erinnerung</div><div class="mnd-b"><i></i></div><div class="mnd-d"></div></div>
       </div>
       <div class="subs hidden"><div class="sub-n"></div><div class="sub-t"></div></div>
       <div class="banner hidden"><div class="bn-k">Neues Ziel</div><div class="bn-t"></div></div>
       <div id="title" class="screen title hidden">
         <div class="tt-wrap">
           <div class="tt-logo"><span class="tt-a">ABYSSAL</span><span class="tt-b">THE LOST SIGNAL</span></div>
-          <div class="tt-ch">Kapitel 1 – 4 · The Silent Station  ·  Beneath the Surface  ·  Lost Personnel  ·  The Energy Core</div>
+          <div class="tt-ch">Kapitel 1 – 12 · The Silent Station  ·  Beneath the Surface  ·  Lost Personnel  ·  The Energy Core  ·  The Deep Caverns  ·  Unknown Signal  ·  The Experiment  ·  No Return  ·  Below Zero  ·  The Origin  ·  The Last Decision  ·  Abyssal</div>
           <div class="menu">
             <button data-a="new" class="primary">Neues Spiel</button>
             <button data-a="continue">Fortsetzen</button>
+            <button data-a="load">Spielstand laden</button>
             <button data-a="chapters">Kapitel wählen</button>
+            <button data-a="progress">Fortschritt</button>
+            <button data-a="history">Geschichte</button>
             <button data-a="settings">Einstellungen</button>
             <button data-a="controls">Steuerung</button>
-            <button data-a="about">Über das Spiel</button>
+            <button data-a="quit">Spiel beenden</button>
           </div>
           <div class="tt-foot">Kopfhörer empfohlen · Musik und Klänge entstehen live im Browser</div>
         </div>
+        <button class="tt-fs fs-btn" data-fs type="button" title="Vollbild ein- oder ausschalten"><span class="tt-fs-i" aria-hidden="true"></span><span class="fs-t">Vollbild</span></button>
       </div>
       <div id="intro" class="screen intro hidden"><div class="in-card"></div><div class="in-skip">Klicken oder Leertaste zum Überspringen</div></div>
       <div id="fade" class="fade"></div>
@@ -93,6 +119,7 @@ export class UI {
           <button data-k="KeyF">F</button>
           <button data-k="KeyQ">Q</button>
           <button data-k="KeyR">R</button>
+          <button data-k="KeyG">G</button>
           <button data-k="KeyC" data-hold="1">C</button>
           <button data-k="Tab">☰</button>
           <button data-k="Escape">II</button>
@@ -101,7 +128,7 @@ export class UI {
     const r = this.root;
     this.el = {
       hud: $(r, '#hud'), objT: $(r, '.obj-t'), objL: $(r, '.obj-l'), obj: $(r, '.obj'),
-      cmpStrip: $(r, '.cmp-strip'), cmpMark: $(r, '.cmp-mark'), zone: $(r, '.zone'), toasts: $(r, '.toasts'),
+      cmpStrip: $(r, '.cmp-strip'), cmpMark: $(r, '.cmp-mark'), cmpHelp: $(r, '.cmp-mark.help'), objTip: $(r, '.obj-tip'), objTipT: $(r, '.obj-tip span'), hmk: $(r, '.marker.help'), hmkT: $(r, '.marker.help .mk-t'), hmkD: $(r, '.marker.help .mk-d'), zone: $(r, '.zone'), toasts: $(r, '.toasts'),
       hp: $(r, '.vit.hp'), o2: $(r, '.vit.o2'), bat: $(r, '.vit.bat'), quick: $(r, '.quick'),
       cross: $(r, '.cross'), ring: $(r, '.cross .ring circle'), eye: $(r, '.eye'), eyeFill: $(r, '.eye .ef'),
       prompt: $(r, '.prompt'), scanp: $(r, '.scanp'), marker: $(r, '.marker'), mkT: $(r, '.mk-t'), mkD: $(r, '.mk-d'),
@@ -109,6 +136,9 @@ export class UI {
       banner: $(r, '.banner'), bnT: $(r, '.bn-t'), title: $(r, '#title'), intro: $(r, '#intro'), inCard: $(r, '.in-card'),
       fade: $(r, '#fade'), panels: $(r, '#panels'), touch: $(r, '#touch'),
       trk: $(r, '.trk'), trkBars: [...r.querySelectorAll('.trk-b i')], trkD: $(r, '.trk-d'), dos: $(r, '.dos'), dosBar: $(r, '.dos-b i'), dosD: $(r, '.dos-d'),
+      thm: $(r, '.thm'), thmBar: $(r, '.thm-b i'), thmD: $(r, '.thm-d'), thmK: $(r, '.thm-k'),
+      pls: $(r, '.pls'), plsBar: $(r, '.pls-b i'), plsD: $(r, '.pls-d'), plsK: $(r, '.pls-k'),
+      mnd: $(r, '.mnd'), mndBar: $(r, '.mnd-b i'), mndD: $(r, '.mnd-d'), mndK: $(r, '.mnd-k'),
     };
     // Kompass
     const labels = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
@@ -120,7 +150,8 @@ export class UI {
     }
     this.el.cmpStrip.innerHTML = strip;
     // Titelmenü
-    this.el.title.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => this.game.titleAction(b.dataset.a)));
+    this.el.title.querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', () => this.game.titleAction(b.dataset.a)));
+    this.setupFullscreen();
     this.el.lockhint.addEventListener('click', () => this.game.requestLock());
     this.setupTouch();
   }
@@ -136,17 +167,96 @@ export class UI {
     if (l) { l.classList.add('done'); setTimeout(() => l.remove(), 900); }
   }
 
+  /* ------------------------------------------------------------ Vollbild */
+  /** Vollbild (Browserleisten weg) ↔ Fenstermodus: Knopf unten rechts im Hauptmenü und unter „Hauptmenü“ in der Pause.
+   *  Alle Knöpfe mit [data-fs] schalten um, ihr Text steht in .fs-t. */
+  setupFullscreen() {
+    const d = document, root = d.documentElement;
+    const isFs = () => !!(d.fullscreenElement || d.webkitFullscreenElement);
+    const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+    const leave = d.exitFullscreen || d.webkitExitFullscreen;
+    const ok = !!enter && d.fullscreenEnabled !== false && !(d.fullscreenEnabled === undefined && !d.webkitFullscreenEnabled);
+    this.fsSupported = ok;
+    // Ohne Vollbild-Unterstützung (z. B. iPhone, oder eingebettet ohne Erlaubnis) gibt es keine Knöpfe
+    if (!ok) { $(this.el.title, '.tt-fs')?.remove(); return; }
+    // Verlassen nur über einen Knopf „Fenstermodus“, weder mit Esc noch mit gehaltenem Esc:
+    // Chrome/Edge: Keyboard Lock gibt Esc im Vollbild ans Spiel weiter (öffnet die Pause). Gehaltenes Esc beendet
+    // das Vollbild trotzdem (das erzwingt der Browser), ebenso Esc in Browsern ohne Keyboard Lock: dann geht es
+    // sofort zurück ins Vollbild, wenn der Browser es erlaubt, sonst beim nächsten Klick oder Tastendruck.
+    const kb = navigator.keyboard;
+    let want = false;
+    const lockEsc = () => { try { kb?.lock?.(['Escape'])?.catch?.(() => {}); } catch (e) { /* egal */ } };
+    const unlockEsc = () => { try { kb?.unlock?.(); } catch (e) { /* egal */ } };
+    const goFull = (quiet) => {
+      try {
+        const r = enter.call(root, { navigationUI: 'hide' });
+        if (r && r.then) r.then(lockEsc, () => { if (!quiet) this.notify?.('Vollbild ist hier nicht möglich.', 'warn'); });
+        else lockEsc();
+      } catch (e) { if (!quiet) this.notify?.('Vollbild ist hier nicht möglich.', 'warn'); }
+    };
+    const sync = () => {
+      const on = isFs();
+      for (const b of d.querySelectorAll('[data-fs]')) {
+        const l = b.querySelector('.fs-t');
+        if (l) l.textContent = on ? 'Fenstermodus' : 'Vollbild';
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      if (on) lockEsc();
+      else {
+        unlockEsc();
+        if (want) goFull(true); // nicht über den Knopf beendet: gleich wieder ins Vollbild
+      }
+    };
+    this.syncFullscreen = sync;
+    this.toggleFullscreen = () => {
+      if (isFs()) {
+        want = false;
+        unlockEsc();
+        try { leave.call(d)?.catch?.(() => {}); } catch (e) { /* egal */ }
+      } else {
+        want = true;
+        goFull(false);
+      }
+    };
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-fs]');
+      if (!b) return;
+      this.toggleFullscreen();
+      b.blur();
+    });
+    const rejoin = (e) => {
+      if (!want || isFs() || e.code === 'Escape' || e.target.closest?.('[data-fs]')) return;
+      goFull(true);
+    };
+    d.addEventListener('pointerdown', rejoin, true);
+    d.addEventListener('keydown', rejoin, true);
+    d.addEventListener('fullscreenchange', sync);
+    d.addEventListener('webkitfullscreenchange', sync);
+    sync();
+  }
+
   /* ------------------------------------------------------------ Bildschirme */
   showTitle(hasSave) {
     this.el.title.classList.remove('hidden');
-    this.el.title.querySelector('[data-a="continue"]').style.display = hasSave ? '' : 'none';
+    // Ohne Login gibt es weder Spielstände noch Fortschritt
+    const logged = !!this.game.accounts.current();
+    this.el.title.querySelector('[data-a="continue"]').style.display = hasSave && logged ? '' : 'none';
+    this.el.title.querySelector('[data-a="load"]').style.display = hasSave && logged ? '' : 'none';
+    this.el.title.querySelector('[data-a="progress"]').style.display = logged ? '' : 'none';
     this.setHud(false);
+    this.updateAcctVisibility();
   }
-  hideTitle() { this.el.title.classList.add('hidden'); }
+  hideTitle() { this.el.title.classList.add('hidden'); this.updateAcctVisibility(); }
+  /** Nach An- oder Abmelden: „Fortsetzen“ und „Laden“ zeigen die Datei des neuen Kontos. */
+  refreshTitle() {
+    if (this.game.state === 'title' && !this.el.title.classList.contains('hidden')) this.showTitle(!!this.game.latestSave());
+  }
 
   showIntro(cards, onDone) {
     const el = this.el.intro;
     el.classList.remove('hidden');
+    this.updateAcctVisibility();
     let i = -1, timer = 0, done = false;
     const next = () => {
       if (done) return;
@@ -168,6 +278,7 @@ export class UI {
       el.removeEventListener('click', next);
       this.introKey = null;
       onDone();
+      this.updateAcctVisibility();
     };
     el.addEventListener('click', next);
     this.introKey = (e) => { if (e.code === 'Space' || e.code === 'Enter') { next(); return true; } if (e.code === 'Escape') { finish(); return true; } return false; };
@@ -204,6 +315,9 @@ export class UI {
     q.querySelector('[data-k="flash"]').classList.toggle('off', s.battery < 35 || s.flashCd > 0);
     q.querySelector('[data-k="med"] em').textContent = s.medkits;
     q.querySelector('[data-k="med"]').classList.toggle('off', s.medkits === 0);
+    const fq = q.querySelector('[data-k="flare"]');
+    fq.classList.toggle('hidden', s.flares == null);
+    if (s.flares != null) { fq.querySelector('em').textContent = s.flares; fq.classList.toggle('off', s.flares === 0); }
     // Ziel
     const m = s.mission;
     if (m && m.title !== this.lastObj) {
@@ -218,12 +332,22 @@ export class UI {
     // Kompass
     const head = ((s.heading * 180) / Math.PI + 360) % 360;
     e.cmpStrip.style.transform = `translateX(${-head * 2}px)`;
-    if (s.markerBearing != null) {
-      let d = ((s.markerBearing * 180) / Math.PI - head + 540) % 360 - 180;
-      e.cmpMark.style.display = '';
-      e.cmpMark.style.transform = `translateX(${Math.max(-200, Math.min(200, d * 2))}px)`;
-      e.cmpMark.classList.toggle('edge', Math.abs(d * 2) > 200);
-    } else e.cmpMark.style.display = 'none';
+    const cmp = (el, b) => {
+      if (b == null) { el.style.display = 'none'; return; }
+      const d = ((b * 180) / Math.PI - head + 540) % 360 - 180;
+      el.style.display = '';
+      el.style.transform = `translateX(${Math.max(-200, Math.min(200, d * 2))}px)`;
+      el.classList.toggle('edge', Math.abs(d * 2) > 200);
+    };
+    cmp(e.cmpMark, s.markerBearing);
+    cmp(e.cmpHelp, s.help?.bearing);
+    // Schwierigkeitsgrad „Leicht“: Tipp unter dem Ziel
+    const tip = s.help?.tip || '';
+    if (tip !== this.lastTip) {
+      this.lastTip = tip;
+      e.objTipT.textContent = tip;
+      e.objTip.classList.toggle('hidden', !tip);
+    }
     // Fadenkreuz & Hinweise
     e.prompt.innerHTML = s.prompt ? `<b>${s.promptKey || 'E'}</b>${esc(s.prompt)}` : '';
     e.prompt.classList.toggle('show', !!s.prompt);
@@ -246,6 +370,15 @@ export class UI {
       e.marker.classList.toggle('edge', s.marker.edge);
       e.mkD.style.transform = s.marker.edge ? `rotate(${s.marker.angle}rad)` : '';
     } else e.marker.style.display = 'none';
+    // Blaue Markierung: Questgegenstand oder Hinweis (Code, Notiz)
+    const hm = s.help?.marker;
+    if (hm) {
+      e.hmk.style.display = '';
+      e.hmk.style.transform = `translate(${hm.x}px, ${hm.y}px)`;
+      e.hmkT.textContent = `${hm.kind} · ${hm.dist} m`;
+      e.hmk.classList.toggle('edge', hm.edge);
+      e.hmkD.style.transform = hm.edge ? `rotate(${hm.angle}rad)` : '';
+    } else e.hmk.style.display = 'none';
     e.lockhint.classList.toggle('hidden', !s.needLock);
     // Signaturtracker
     const tk = s.tracker;
@@ -265,6 +398,41 @@ export class UI {
       e.dosD.textContent = `Dosis ${Math.round(d)} %  ·  ${ds.rate > 0.05 ? ds.rate.toFixed(1) + ' %/s' : 'Hintergrund'}`;
       e.dos.classList.toggle('warn', d >= 50 || ds.rate > 1.5);
       e.dos.classList.toggle('crit', d >= 80);
+    }
+    // Körperwärme (Graben)
+    const th = s.thermo;
+    e.thm.classList.toggle('hidden', !th);
+    if (th) {
+      const w = Math.max(0, Math.min(100, th.warmth));
+      const fmt = (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
+      e.thmBar.style.width = w.toFixed(1) + '%';
+      e.thmK.textContent = th.rate > 0.2 ? 'Körperwärme · wärmt auf' : th.rate < -3 ? 'Körperwärme · kühlt schnell aus' : 'Körperwärme · kühlt aus';
+      e.thmD.textContent = `Kern ${fmt(th.core)} °C  ·  Wasser ${fmt(th.water)} °C`;
+      e.thm.classList.toggle('warm', th.rate > 0.2);
+      e.thm.classList.toggle('warn', w < 40 && w >= 15);
+      e.thm.classList.toggle('crit', w < 15);
+    }
+    // Puls des Ursprungs (Hohlraum)
+    const pl = s.pulse;
+    e.pls.classList.toggle('hidden', !pl);
+    if (pl) {
+      e.plsBar.style.width = Math.max(0, Math.min(100, (1 - pl.left / 7.3) * 100)).toFixed(1) + '%';
+      e.plsK.textContent = pl.heart ? 'Puls des Ursprungs' : 'Puls der Herzknoten';
+      e.plsD.textContent = (pl.open ? 'OFFEN · keine Deckung' : 'IN DECKUNG') + '  ·  nächste Welle ' + pl.left.toFixed(1).replace('.', ',') + ' s';
+      e.pls.classList.toggle('cover', !pl.open);
+      e.pls.classList.toggle('warn', pl.warn && pl.open);
+    }
+    // Erinnerung (am Grund): schwindet im Dunkeln, kehrt im Licht zurück
+    const mn = s.mind;
+    e.mnd.classList.toggle('hidden', !mn);
+    if (mn) {
+      const v = Math.max(0, Math.min(100, mn.mind));
+      e.mndBar.style.width = v.toFixed(1) + '%';
+      e.mndK.textContent = mn.dark ? (mn.mem ? 'Erinnerung · verblasst schnell' : 'Erinnerung · verblasst') : 'Erinnerung · kehrt zurück';
+      e.mndD.textContent = (mn.dark ? 'Lampe aus' : 'Lampe an') + '  ·  ' + Math.round(v) + ' %';
+      e.mnd.classList.toggle('lit', !mn.dark);
+      e.mnd.classList.toggle('warn', v < 40 && v >= 15);
+      e.mnd.classList.toggle('crit', v < 15);
     }
   }
 
@@ -315,7 +483,41 @@ export class UI {
     this.closePanel(true);
     this.panel = { kind, el, key, onClose };
     this.el.panels.appendChild(el);
+    this.placeBesideTitle();
     this.game.onPanel(true);
+    this.updateAcctVisibility();
+  }
+
+  /** Im Hauptmenü: Fenster direkt rechts neben dem Spielnamen (zu wenig Platz → darunter). */
+  placeBesideTitle() {
+    const p = this.panel, modal = p?.el;
+    if (!modal || !modal.classList.contains('modal')) return;
+    modal.classList.remove('beside', 'below');
+    modal.style.removeProperty('--beside-w');
+    modal.style.removeProperty('--below-top');
+    if (this.el.title.classList.contains('hidden')) return;
+    // Ausdehnung des Schriftzugs selbst (nicht der Flex-Spalte)
+    let right = 0, bottom = 0;
+    for (const t of this.el.title.querySelectorAll('.tt-a, .tt-b')) {
+      const rg = document.createRange();
+      rg.selectNodeContents(t);
+      const r = rg.getBoundingClientRect();
+      right = Math.max(right, r.right);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    if (!right) return;
+    const W = window.innerWidth, edge = Math.round(Math.max(48, W * 0.04)); // freier Rand rechts
+    const left = right + 28; // linke Fensterkante kurz hinter dem Schriftzug
+    const avail = W - left - edge;
+    if (avail >= 520) {
+      modal.classList.add('beside');
+      modal.style.setProperty('--beside-left', Math.floor(left) + 'px');
+      modal.style.setProperty('--beside-edge', edge + 'px');
+      modal.style.setProperty('--beside-w', Math.floor(avail) + 'px');
+    } else if (window.innerHeight - bottom > 360) {
+      modal.classList.add('below');
+      modal.style.setProperty('--below-top', Math.ceil(bottom + 16) + 'px');
+    }
   }
 
   closePanel(silent = false) {
@@ -325,6 +527,7 @@ export class UI {
     p.el.remove();
     p.onClose?.();
     if (!silent) this.game.onPanel(false);
+    this.updateAcctVisibility();
   }
 
   onKey(e) {
@@ -333,6 +536,10 @@ export class UI {
       return;
     }
     if (!this.panel) return;
+    // In Eingabefeldern (Konto-Formulare) tippt man normal; nur Esc schließt das Fenster
+    const ae = document.activeElement;
+    const typing = ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || (ae.tagName === 'INPUT' && /^(text|email|password|search|number)$/.test(ae.type)));
+    if (typing && e.code !== 'Escape') { e.stopImmediatePropagation(); return; }
     if (document.activeElement && document.activeElement !== document.body && (e.code === 'Space' || e.code === 'Enter')) document.activeElement.blur();
     if (e.code === 'Escape' && performance.now() - this.lastPauseAt < 350) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     let used = false;
@@ -536,7 +743,15 @@ export class UI {
     const deck = g.flags.deckVisited || (g.flags.chapter || 1) >= 2;
     const hab = g.flags.habVisited || g.player.floor === 3;
     const core = g.flags.coreVisited || g.player.floor === 4;
-    body.innerHTML = `<div class="map-wrap"><canvas class="map-cv"></canvas><div class="map-ui"><div class="map-fl"><button data-f="0">Station</button>${deck ? '<button data-f="2">Unterdeck · −8 m</button>' : ''}${hab ? '<button data-f="3">Wohnmodul · −12 m</button>' : ''}${core ? '<button data-f="4">Kernebene · −26 m</button>' : ''}<button data-f="1">Höhlen · −18 m</button></div><div class="map-leg"><span><i class="lg-me"></i>Du</span><span><i class="lg-obj"></i>Ziel</span><span><i class="lg-door"></i>Tür offen</span><span><i class="lg-lock"></i>verschlossen</span></div></div></div>`;
+    const deep = g.flags.deepVisited || g.player.floor === 5;
+    const dome = g.flags.domeVisited || g.player.floor === 6;
+    const lab0 = g.flags.lab0Visited || g.player.floor === 7;
+    const b12 = g.flags.trig_canalStart || g.player.floor === 8;
+    const trench = g.flags.trig_landing9 || g.player.floor === 9;
+    const origin = (g.flags.chapter || 1) >= 10 || g.player.floor === 10;
+    const argus = (g.flags.chapter || 1) >= 11 || g.player.floor === 11;
+    const abyss = (g.flags.chapter || 1) >= 12 || g.player.floor === 12;
+    body.innerHTML = `<div class="map-wrap"><canvas class="map-cv"></canvas><div class="map-ui"><div class="map-fl"><button data-f="0">Station</button>${deck ? '<button data-f="2">Unterdeck · −8 m</button>' : ''}${hab ? '<button data-f="3">Wohnmodul · −12 m</button>' : ''}${core ? '<button data-f="4">Kernebene · −26 m</button>' : ''}<button data-f="1">Höhlen · −18 m</button>${deep ? '<button data-f="5">Tiefe Höhlen · −44 m</button>' : ''}${dome ? '<button data-f="6">Funkkuppel · +7 m</button>' : ''}${lab0 ? '<button data-f="7">Labor Null · −34 m</button>' : ''}${b12 ? '<button data-f="8">Bohrstollen 12 · −40 m</button>' : ''}${trench ? '<button data-f="9">Der Graben · −96 m</button>' : ''}${origin ? '<button data-f="10">Der Ursprung · −138 m</button>' : ''}${argus ? '<button data-f="11">ARGUS</button>' : ''}${abyss ? '<button data-f="12">Der Grund · −186 m</button>' : ''}</div><div class="map-leg"><span><i class="lg-me"></i>Du</span>${g.hard ? '' : '<span><i class="lg-obj"></i>Ziel</span>'}${g.easy ? '<span><i class="lg-obj lg-help"></i>Hilfe</span>' : ''}<span><i class="lg-door"></i>Tür offen</span><span><i class="lg-lock"></i>verschlossen</span></div></div></div>`;
     const cv = $(body, '.map-cv');
     const draw = () => {
       body.querySelectorAll('.map-fl button').forEach((b) => b.classList.toggle('sel', +b.dataset.f === floor));
@@ -647,11 +862,20 @@ export class UI {
       }
     }
     // Ziel
-    const mk = g.mission.state.marker;
+    const mk = g.hard ? null : g.mission.state.marker;
     if (mk && mk.floor === floor) {
       const [px, pz] = P(mk.x, mk.z);
       c.save(); c.translate(px, pz); c.rotate(Math.PI / 4);
       c.fillStyle = '#ffc46b'; c.fillRect(-5, -5, 10, 10);
+      c.restore();
+    }
+    // Leicht: blaues Ziel (Gegenstand / Hinweis)
+    const ht = g.easy ? helpState(g)?.target : null;
+    if (ht && ht.floor === floor) {
+      const [px, pz] = P(ht.x, ht.z);
+      c.save(); c.translate(px, pz); c.rotate(Math.PI / 4);
+      c.fillStyle = '#4f9dff'; c.strokeStyle = '#d8ecff'; c.lineWidth = 1.5;
+      c.fillRect(-5, -5, 10, 10); c.strokeRect(-5, -5, 10, 10);
       c.restore();
     }
     // Spielerin
@@ -677,13 +901,16 @@ export class UI {
       <div class="menu">
         <button data-a="resume" class="primary">Fortsetzen</button>
         <button data-a="save">Spiel speichern</button>
-        <button data-a="load">Letzten Spielstand laden</button>
+        <button data-a="load">Spielstand laden</button>
+        <button data-a="progress">Fortschritt</button>
         <button data-a="settings">Einstellungen</button>
         <button data-a="controls">Steuerung</button>
         <button data-a="menu">Hauptmenü</button>
+        ${this.fsSupported ? `<button class="fs-btn pause-fs" data-fs type="button"><span class="fs-t">${document.fullscreenElement || document.webkitFullscreenElement ? 'Fenstermodus' : 'Vollbild'}</span></button>` : ''}
       </div>
       <div class="pause-obj">${esc(g.mission.state.title || '')}</div>`);
     wrap.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => g.pauseAction(b.dataset.a)));
+    this.syncFullscreen?.();
     this.open('pause', wrap, (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') { g.pauseAction('resume'); return true; }
       return false;
@@ -734,15 +961,32 @@ export class UI {
   }
 
   openControls(back) {
-    const rows = [
-      ['W A S D', 'Gehen'], ['Maus', 'Umsehen'], ['Umschalt', 'Sprinten (laut)'], ['C (halten)', 'Schleichen (leise)'], ['Leertaste', 'Springen'],
-      ['E', 'Interagieren'], ['F', 'Taschenlampe an/aus'], ['Q', 'Lichtimpuls: blendet Kameras, Drohnen und Lebewesen (35 % Akku)'],
-      ['R', 'Scannen (Ziel anvisieren)'], ['H', 'Medizinisches Set benutzen'], ['Tab / I', 'Inventar, Logbuch, Scans'], ['M', 'Karte'], ['Esc / P', 'Pause'],
+    const keys = [
+      ['Bewegung', [['W A S D', 'Gehen'], ['Maus', 'Umsehen'], ['Umschalt', 'Sprinten (laut)'], ['C (halten)', 'Schleichen (leise)'], ['Leertaste', 'Springen']]],
+      ['Aktionen', [['E', 'Interagieren'], ['F', 'Taschenlampe an/aus'], ['Q', 'Lichtimpuls: blendet Kameras, Drohnen und Lebewesen (35 % Akku)'], ['R', 'Scannen (Ziel anvisieren)'], ['H', 'Medizinisches Set benutzen'], ['G', 'Leuchtfackel werfen (lenkt Driftlinge ab)']]],
+      ['Menüs', [['Tab / I', 'Inventar, Logbuch, Scans'], ['M', 'Karte'], ['Esc / P', 'Pause']]],
+    ];
+    const hazards = [
+      ['Überall', '', 'Kameras und die Drohne sehen dein Licht und hören deine Schritte.', 'Driftlinge folgen dem Licht.'],
+      ['Draußen und Höhlen', '', 'Der Anzug verbraucht Sauerstoff.'],
+      ['Pumpenhalle', '1', 'Das Wasser leitet Hochspannung.'],
+      ['Unterdeck', '2', 'Ein Rumpfriss drückt Wasser herein: schnell durchlaufen oder abdichten.'],
+      ['Wohnmodul', '3', 'Besatzung in Trance: Licht und Lärm locken sie an.', 'Ein Lichtimpuls lässt sie kurz erstarren.'],
+      ['Tiefe Höhlen', '5', 'Der Anzug braucht mehr Sauerstoff.', 'Im Kanal drückt die Strömung im Takt zurück: in den Nischen abwarten.'],
+      ['Echos', '6', 'Lichtgestalten hören jedes Geräusch: leise gehen.', 'Ein Lichtimpuls zerreißt sie.'],
+      ['Labor Null', '7', 'Lasergitter schalten im Takt: nur in den Pausen hindurch.', 'Abbilder hören dich, folgen jedem Alarm und erstarren im Lichtimpuls.'],
+      ['Bohrstollen', '8', 'Das Wasser steigt: Steht es über dem Kopf, atmest du aus dem Anzug.'],
+      ['Graben', '9', 'Der Anzug kühlt aus: Schwarze Raucher wärmen, aber nur aus sicherem Abstand.', 'Die Sole im Solesee ist kälter als null Grad.'],
+      ['Hohlraum', '10', 'Herzknoten senden alle 7,3 Sekunden Druckwellen.', 'Vor jeder Welle Fels zwischen dich und die Quelle bringen.'],
+      ['Der Grund', '12', 'Erinnerungen zeigen sich nur im Dunkeln.', 'Zu lange ohne Licht vergisst du dich selbst: rechtzeitig die Lampe einschalten.'],
     ];
     const wrap = this.modal('controls', `
       <div class="panel-head"><div><div class="panel-kicker">Hilfe</div><div class="panel-title">Steuerung</div></div><button class="btn-x">✕</button></div>
-      <div class="ctl-grid">${rows.map(([k, v]) => `<div class="ck">${esc(k)}</div><div class="cv">${esc(v)}</div>`).join('')}</div>
-      <div class="ctl-note">Gefahren: Sicherheitskameras und die Drohne sehen dein Licht und hören deine Schritte. Driftlinge folgen dem Licht. In der gefluteten Pumpenhalle leitet das Wasser Hochspannung. Draußen und in den Höhlen verbraucht der Anzug Sauerstoff. Im Unterdeck drückt ein Rumpfriss Wasser mit voller Tiefe herein: schnell durchlaufen oder abdichten. Im Wohnmodul wandern Besatzungsmitglieder in Trance: Licht und Lärm locken sie an, ein Lichtimpuls lässt sie kurz erstarren.</div>
+      <div class="ctl-body">
+        ${keys.map(([h, rows]) => `<h3 class="ctl-h">${esc(h)}</h3><div class="ctl-grid">${rows.map(([k, v]) => `<div class="ck"><kbd>${esc(k)}</kbd></div><div class="cv">${esc(v)}</div>`).join('')}</div>`).join('')}
+        <h3 class="ctl-h">Gefahren nach Bereich</h3>
+        <div class="hz-list">${hazards.map(([area, ch, ...tips]) => `<div class="hz"><div class="hz-a">${esc(area)}${ch ? `<small>Kapitel ${ch}</small>` : ''}</div><ul>${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}</div>
+      </div>
       <div class="panel-foot"><button class="btn back">Zurück</button></div>`, false);
     const goBack = () => { this.closePanel(true); back ? back() : this.game.onPanel(false); };
     $(wrap, '.back').addEventListener('click', goBack);
@@ -750,12 +994,27 @@ export class UI {
     this.open('controls', wrap, (e) => { if (e.code === 'Escape') { goBack(); return true; } return false; });
   }
 
+  /** „Spiel beenden“: schließt den Tab, wo der Browser es erlaubt; sonst ein Abschlussbildschirm. */
+  quitGame() {
+    try { this.game.audio.ctx?.suspend?.(); } catch (e) { /* egal */ }
+    try { window.close(); } catch (e) { /* blockiert */ }
+    setTimeout(() => {
+      if (window.closed) return;
+      const wrap = this.modal('quit', `
+        <div class="quit-t">Spiel beendet</div>
+        <div class="quit-s">Dein Browser lässt diesen Tab nicht vom Spiel aus schließen. Du kannst ihn jetzt selbst schließen (Strg + W).</div>
+        <div class="menu"><button data-a="back" class="primary">Zurück zum Hauptmenü</button></div>`, false);
+      $(wrap, '[data-a="back"]').addEventListener('click', () => { this.closePanel(true); try { this.game.audio.ctx?.resume?.(); } catch (e) { /* egal */ } });
+      this.open('quit', wrap, (e) => e.code === 'Escape');
+    }, 250);
+  }
+
   openAbout(back) {
     const wrap = this.modal('about', `
       <div class="panel-head"><div><div class="panel-kicker">ABYSSAL: THE LOST SIGNAL</div><div class="panel-title">Über das Spiel</div></div><button class="btn-x">✕</button></div>
       <div class="about-text">
         <p>2041. Die Tiefseestation Nereid-9 im Nordatlantik schweigt seit neunzehn Tagen. Als Expeditionstechnikerin Dr. Sera Voss tauchst du hinab, um herauszufinden, was geschehen ist.</p>
-        <p>Spielbar: Kapitel 1 · <b>The Silent Station</b>, Kapitel 2 · <b>Beneath the Surface</b>, Kapitel 3 · <b>Lost Personnel</b> und Kapitel 4 · <b>The Energy Core</b>. Geplant sind 12 Kapitel. Deine Entscheidungen ab Kapitel 2 prägen eine Tendenz, die zu einem von drei Enden führt.</p>
+        <p>Spielbar: Kapitel 1 · <b>The Silent Station</b>, Kapitel 2 · <b>Beneath the Surface</b>, Kapitel 3 · <b>Lost Personnel</b>, Kapitel 4 · <b>The Energy Core</b>, Kapitel 5 · <b>The Deep Caverns</b>, Kapitel 6 · <b>Unknown Signal</b>, Kapitel 7 · <b>The Experiment</b>, Kapitel 8 · <b>No Return</b>, Kapitel 9 · <b>Below Zero</b>, Kapitel 10 · <b>The Origin</b>, Kapitel 11 · <b>The Last Decision</b> und Kapitel 12 · <b>Abyssal</b>. Deine Entscheidungen ab Kapitel 2 prägen eine Tendenz, die zu einem von drei Enden führt: <b>The Truth</b>, <b>Containment</b> oder <b>The Awakening</b>.</p>
         <p>Alle Grafiken entstehen beim Laden aus einfachen Formen. Musik, Funkverkehr und Geräusche werden live im Browser erzeugt, ohne Aufnahmen.</p>
       </div>
       <div class="panel-foot"><button class="btn back">Zurück</button></div>`, false);
@@ -767,12 +1026,42 @@ export class UI {
 
   /* ------------------------------------------------------------ Rätsel */
   puzzle(kind, opts) {
-    const fn = { keypad: openKeypad, circuit: openCircuit, ballast: openBallast, power: openPower, radio: openRadio, rods: openRods }[kind] || openSignal;
+    const fn = { keypad: openKeypad, circuit: openCircuit, ballast: openBallast, power: openPower, radio: openRadio, rods: openRods, resonance: openResonance, spectrum: openSpectrum, nutrient: openNutrient, valves: openValves, heat: openHeat, rings: openRings, cipher: openCipher }[kind] || openSignal;
     const holder = document.createElement('div');
     let ctl = null;
     const close = () => this.closePanel();
     ctl = fn(holder, { ...opts, audio: this.game.audio, onClose: () => { if (this.panel && this.panel.el === holder) close(); } });
+    if (this.game.easy) this.addPuzzleTips(holder, puzzleTips(kind, opts));
     this.open(kind, holder, (e) => ctl.key(e), () => ctl.close());
+  }
+
+  /** Leicht: Tipps im Rätsel, einzeln aufdeckbar; der letzte ist die Lösung. */
+  addPuzzleTips(holder, tips) {
+    const p = holder.querySelector('.panel');
+    if (!p || !tips?.length) return;
+    const box = document.createElement('div');
+    box.className = 'pz-tips';
+    box.innerHTML = `<div class="pzt-h"><b>Tipps</b><span>Leicht</span></div><ol class="pzt-l"></ol><button class="pzt-b" type="button"></button>`;
+    const list = box.querySelector('.pzt-l'), btn = box.querySelector('.pzt-b');
+    let shown = 0;
+    const label = () => {
+      const last = shown === tips.length - 1 && tips.length > 1;
+      btn.textContent = shown >= tips.length ? 'Alle Tipps aufgedeckt' : `${last ? 'Lösung zeigen' : 'Tipp zeigen'} (${shown + 1}/${tips.length})`;
+      btn.disabled = shown >= tips.length;
+    };
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (shown >= tips.length) return;
+      const li = document.createElement('li');
+      li.textContent = tips[shown];
+      if (shown === tips.length - 1 && tips.length > 1) li.className = 'sol';
+      list.appendChild(li);
+      shown++;
+      label();
+      btn.blur();
+    });
+    label();
+    p.appendChild(box);
   }
 
   /* ------------------------------------------------------------ Tod & Ende */
@@ -787,6 +1076,7 @@ export class UI {
   }
 
   showEnd(stats) {
+    if (stats.final) { this.showFinalEnd(stats); return; }
     const g = this.game, nx = stats.next;
     const decs = (stats.decisions || []).map((d) => `<div><span>${esc(d.title)}</span><b>${esc(d.label)}</b><em>${esc(d.tend)}</em></div>`).join('');
     const tend = stats.tendency ? `<div class="end-tend">Tendenz: <b>${esc(stats.tendency.name)}</b>${stats.tendency.id !== 'mixed' ? ` · führt zum Ende „${esc(stats.tendency.ending)}“` : ''}</div>` : '';
@@ -806,15 +1096,39 @@ export class UI {
     this.open('end', wrap, (e) => e.code === 'Escape');
   }
 
+  /** Abschluss des letzten Kapitels: das erreichte Ende, Seras Weg und alle Entscheidungen. */
+  showFinalEnd(stats) {
+    const g = this.game, E = stats.final;
+    const decs = (stats.decisions || []).map((d) => `<div><span>${esc(d.title)}</span><b>${esc(d.label)}</b><em>${esc(d.tend)}</em></div>`).join('');
+    const tend = stats.tendency ? `<div class="end-tend">Tendenz: <b>${esc(stats.tendency.name)}</b></div>` : '';
+    const wrap = this.modal('end', `
+      <div class="end-k">Kapitel ${stats.no} abgeschlossen · ${esc(stats.title)} · Ende der Geschichte</div>
+      <div class="end-e end-${esc(E.id)}">Ende: ${esc(E.title)}</div>
+      <div class="end-t">${esc(E.headline)}</div>
+      <div class="end-f">${esc(E.fate)}</div>
+      <div class="end-s">
+        <div><b>${esc(stats.time)}</b><span>Spielzeit</span></div>
+        <div><b>${stats.logs}</b><span>Logs gefunden</span></div>
+        <div><b>${stats.scans}</b><span>Scans</span></div>
+        <div><b>${stats.deaths}</b><span>Signal verloren</span></div>
+      </div>
+      ${tend}${decs ? `<div class="end-d end-all">${decs}</div>` : ''}
+      <div class="end-n">Danke fürs Spielen. Andere Entscheidungen führen zu den anderen Enden.</div>
+      <div class="menu"><button data-a="menu" class="primary">Zum Hauptmenü</button><button data-a="explore">Am Grund bleiben</button></div>`);
+    wrap.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => g.endAction(b.dataset.a)));
+    this.open('end', wrap, (e) => e.code === 'Escape');
+  }
+
   /* ------------------------------------------------------------ Kapitel & Entscheidungen */
   openChapters(roadmap, chapters, onPick) {
     const wrap = this.modal('chapters', `
       <div class="panel-head"><div><div class="panel-kicker">ABYSSAL: THE LOST SIGNAL</div><div class="panel-title">Kapitel wählen</div></div><button class="btn-x">✕</button></div>
       <div class="ch-list">${roadmap.map(([t, d], i) => {
-        const ok = chapters[i]?.playable;
-        return `<button class="ch-item${ok ? '' : ' locked'}" data-i="${i}" ${ok ? '' : 'disabled'}><span class="ch-no">${String(i + 1).padStart(2, '0')}</span><span class="ch-t">${esc(t)}<small>${esc(d)}</small></span><span class="ch-s">${ok ? 'Spielen' : 'in Entwicklung'}</span></button>`;
+        const c = chapters[i] || {}, ok = c.playable;
+        const lab = !ok ? (c.lockText || 'in Entwicklung') : c.done ? '✓ Abgeschlossen' : 'Spielen';
+        return `<button class="ch-item${ok ? '' : ' locked'}${c.done ? ' done' : ''}" data-i="${i}" ${ok ? '' : 'disabled'}><span class="ch-no">${String(i + 1).padStart(2, '0')}</span><span class="ch-t">${esc(t)}<small>${esc(d)}</small></span><span class="ch-s">${esc(lab)}</span></button>`;
       }).join('')}</div>
-      <div class="panel-foot">Direkt gestartete Kapitel beginnen mit dem Stand nach dem vorigen Kapitel · Esc schließt</div>`);
+      <div class="panel-foot">${esc(chapters.note || 'Direkt gestartete Kapitel beginnen mit dem Stand nach dem vorigen Kapitel')} · Esc schließt</div>`);
     wrap.querySelectorAll('.ch-item:not(.locked)').forEach((b) => b.addEventListener('click', () => { this.closePanel(true); onPick(+b.dataset.i + 1); }));
     this.open('chapters', wrap, (e) => {
       const m = /^Digit([1-9])$/.exec(e.code);
@@ -894,3 +1208,5 @@ export class UI {
     });
   }
 }
+
+installAccountUI(UI);

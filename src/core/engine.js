@@ -126,7 +126,7 @@ export function loadSettings() {
 export function saveSettings(s) { Storage.set('abyssal.settings', s); }
 
 /* ------------------------------------------------------------------ Eingabe */
-const CAPTURED = ['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'KeyQ', 'KeyR', 'KeyH', 'KeyM'];
+const CAPTURED = ['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'KeyQ', 'KeyR', 'KeyH', 'KeyM', 'KeyG'];
 
 export class Input {
   constructor(canvas) {

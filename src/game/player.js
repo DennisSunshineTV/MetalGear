@@ -341,7 +341,9 @@ export class Player {
     if (this.inWater) maxSpd *= 0.65;
     const sy = Math.sin(c.camYaw), cy = Math.cos(c.camYaw);
     const mx = -sy * iz + cy * ix, mz = -cy * iz - sy * ix;
-    const tvx = mx * maxSpd, tvz = mz * maxSpd;
+    // Äußere Strömung (Kapitel 5): wird pro Frame gesetzt und hier verbraucht
+    const tvx = mx * maxSpd + (this.flowX || 0), tvz = mz * maxSpd + (this.flowZ || 0);
+    this.flowX = 0; this.flowZ = 0;
     const accel = this.onGround ? (this.wet ? 7 : 13) : (this.wet ? 2.2 : 2.8);
     this.vel.x = damp(this.vel.x, tvx, accel, dt);
     this.vel.z = damp(this.vel.z, tvz, accel, dt);

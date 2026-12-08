@@ -817,6 +817,41 @@ const SFX = {
     const o = a.osc('sawtooth', 1800, t, 0.45, a.filter('bandpass', 2400, 5, sg));
     o.frequency.exponentialRampToValueAtTime(900, t + 0.4);
   },
+  /** Kristallton (o.freq in Hz oder o.note als MIDI-Nummer). */
+  chime(a, t, pos, v, o = {}) {
+    const f = o.freq || NOTE(o.note ?? 69);
+    const g = a.chain(pos, v * 0.5, 0.8);
+    for (const [k, amp, dur] of [[1, 0.5, 2.2], [2.76, 0.18, 1.1], [5.4, 0.08, 0.6], [0.5, 0.12, 1.8]]) {
+      const pg = a.gain(g, 0);
+      a.env(pg.gain, t, 0.004, amp, dur);
+      a.osc('sine', f * k, t, dur + 0.1, pg);
+    }
+  },
+  shatter(a, t, pos, v) {
+    const g = a.chain(pos, v * 0.7, 0.6);
+    const ng = a.gain(a.filter('highpass', 2500, 0.7, g), 0);
+    a.env(ng.gain, t, 0.002, 0.9, 0.9);
+    a.noise(t, 1.0, ng);
+    for (let i = 0; i < 9; i++) {
+      const tt = t + i * 0.05 + rnd(0, 0.12), pg = a.gain(g, 0);
+      a.env(pg.gain, tt, 0.002, 0.12, 0.5);
+      a.osc('sine', rnd(1800, 5200), tt, 0.6, pg);
+    }
+    const lg = a.gain(a.filter('lowpass', 220, 1, g), 0);
+    a.env(lg.gain, t, 0.01, 0.6, 1.2);
+    a.noise(t, 1.3, lg);
+  },
+  flare(a, t, pos, v) {
+    const g = a.chain(pos, v * 0.5, 0.3);
+    const pg = a.gain(a.filter('bandpass', 3200, 1.2, g), 0);
+    a.env(pg.gain, t, 0.005, 0.7, 0.18);
+    a.noise(t, 0.2, pg);
+    const hg = a.gain(a.filter('bandpass', 1400, 0.6, g), 0);
+    hg.gain.setValueAtTime(0.0001, t + 0.05);
+    hg.gain.exponentialRampToValueAtTime(0.35, t + 0.15);
+    hg.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    a.noise(t + 0.05, 1.6, hg);
+  },
   lift(a, t, pos, v) {
     SFX.clunk(a, t, pos, v);
     const g = a.chain(null, v * 0.4, 0.3);
@@ -933,6 +968,31 @@ const SFX = {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 4);
     a.noise(t, 4.1, a.filter('lowpass', 120, 1, g), a.brown);
     a.osc('sine', 32, t, 4.1, a.gain(g, 0.6));
+  },
+  /** Geflüster eines Echos: Rauschen durch wandernde Formantfilter, in Silben zerhackt. */
+  whisper(a, t, pos, v) {
+    const g = a.chain(pos, 1, 0.8);
+    const n = 5 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const s = t + i * rnd(0.11, 0.2), d = rnd(0.08, 0.18);
+      const sg = a.gain(g, 0);
+      a.env(sg.gain, s, 0.02, v * rnd(0.25, 0.45), d);
+      const bp = a.filter('bandpass', rnd(900, 2600), 6, sg);
+      bp.frequency.setValueAtTime(bp.frequency.value, s);
+      bp.frequency.exponentialRampToValueAtTime(rnd(700, 3000), s + d);
+      a.noise(s, d + 0.05, bp);
+    }
+  },
+  /** Digitaler Störimpuls, wenn ein Echo zerfällt oder Sera berührt. */
+  glitch(a, t, pos, v) {
+    const g = a.chain(pos, v * 0.5, 0.3);
+    for (let i = 0; i < 6; i++) {
+      const s = t + i * 0.045 + Math.random() * 0.02;
+      const sg = a.gain(g, 0);
+      a.env(sg.gain, s, 0.002, rnd(0.3, 0.7), 0.04);
+      if (i % 2) a.noise(s, 0.06, a.filter('highpass', 2500, 0.7, sg));
+      else a.osc('square', rnd(180, 1400), s, 0.05, sg);
+    }
   },
 };
 

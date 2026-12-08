@@ -134,7 +134,7 @@ export class Door extends Entity {
 
   state() {
     if (this.lock === 'airlock') return this.forced === 'open' ? 'open' : 'locked';
-    if (this.lock === 'sealed') return 'sealed';
+    if (this.lock === 'sealed') return this.spec.unseal && this.flags[this.spec.unseal] ? 'open' : 'sealed';
     if (this.unlocked()) return 'open';
     if (this.lock === 'jammed') return 'jammed';
     return 'locked';
@@ -270,6 +270,13 @@ const ITEM_LOOK = {
     mesh(GB, M.metalDark, 0.12, 0.03, 0.03, 0, 0.17, -0.12, g);
     return g;
   },
+  recorder(M) {
+    const g = new THREE.Group();
+    mesh(GB, M.paintYellow, 0.09, 0.16, 0.035, 0, 0.08, 0, g);
+    mesh(GB, M.metalDark, 0.06, 0.05, 0.004, 0, 0.12, 0.02, g, false);
+    mesh(GC, emissive(0xff3a2a, 2.2), 0.012, 0.006, 0.012, 0.025, 0.05, 0.02, g, false);
+    return g;
+  },
   sealant(M) {
     const g = new THREE.Group();
     mesh(GC, M.paintOrange, 0.07, 0.3, 0.07, 0, 0.15, 0, g);
@@ -300,6 +307,38 @@ const ITEM_LOOK = {
     mesh(GB, M.rubber, 0.03, 0.03, 0.01, 0, 0.06, 0.032, g);
     return g;
   },
+  flare(M) {
+    const g = new THREE.Group();
+    for (const [x, r] of [[-0.06, 0.2], [0.06, -0.15]]) {
+      const c = mesh(GC, new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.55 }), 0.035, 0.3, 0.035, x, 0.035, 0, g);
+      c.rotation.set(Math.PI / 2, 0, r);
+      const cap = mesh(GC, emissive(0xff5a3a, 1.6), 0.037, 0.05, 0.037, x + Math.sin(r) * 0.15, 0.035, 0.15, g, false);
+      cap.rotation.set(Math.PI / 2, 0, r);
+    }
+    return g;
+  },
+  badge(M) {
+    const g = new THREE.Group();
+    mesh(GB, M.metalLight, 0.11, 0.01, 0.07, 0, 0.01, 0, g).rotation.y = 0.5;
+    mesh(GB, emissive(0x6ff4ff, 1.4), 0.08, 0.004, 0.015, 0, 0.017, 0, g, false).rotation.y = 0.5;
+    mesh(GC, M.metalDark, 0.004, 0.12, 0.004, 0.06, 0.012, -0.08, g).rotation.x = Math.PI / 2;
+    return g;
+  },
+  gearbag(M) {
+    const g = new THREE.Group();
+    mesh(GB, new THREE.MeshStandardMaterial({ color: 0x2a3a48, roughness: 0.8 }), 0.62, 0.3, 0.36, 0, 0.15, 0, g);
+    mesh(GB, M.paintYellow, 0.64, 0.05, 0.37, 0, 0.22, 0, g, false);
+    mesh(GB, M.metalDark, 0.3, 0.04, 0.06, 0, 0.32, 0, g);
+    return g;
+  },
+  argusCard(M) {
+    const g = new THREE.Group();
+    const m = mesh(GB, new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.4, metalness: 0.4 }), 0.2, 0.012, 0.13, 0, 0.01, 0, g);
+    m.rotation.y = 0.5;
+    const s = mesh(GB, emissive(0xffc04a, 2), 0.18, 0.004, 0.03, 0, 0.018, 0.02, g, false);
+    s.rotation.y = 0.5;
+    return g;
+  },
   corecard(M) {
     const g = new THREE.Group();
     const m = mesh(GB, M.paintOrange, 0.2, 0.012, 0.13, 0, 0.01, 0, g);
@@ -328,7 +367,7 @@ export class Pickup extends Entity {
     this.light = this.game.pool.add({ x: this.pos.x, y: this.pos.y + 0.5, z: this.pos.z, color: this.item === 'medkit' ? 0x9cffc4 : 0x46f0e0, intensity: 1.2, distance: 3.5, floor: this.floor, group: 'always' });
   }
   reset() {
-    if (this.taken()) { this.remove(); return; }
+    if (this.taken() || (this.spec.minCh && (this.flags.chapter || 1) < this.spec.minCh)) { this.remove(); return; }
     this.mesh.visible = true;
     this.interactive = true;
     if (!this.light) this.makeLight();
@@ -350,19 +389,21 @@ export class Pickup extends Entity {
   interact() {
     const g = this.game;
     this.flags['picked_' + this.id] = true;
-    g.addItem(this.item);
+    const n = this.spec.count || 1;
+    for (let i = 0; i < n; i++) g.addItem(this.item);
     g.player.reachT = 0.5;
     g.audio.play('pickup');
-    g.ui.notify(g.itemName(this.item) + ' aufgenommen.', 'item');
+    g.ui.notify(g.itemName(this.item) + (n > 1 ? ' (' + n + ')' : '') + ' aufgenommen.', 'item');
     this.remove();
     if (this.item === 'keycardB') g.dialogue('keycard');
     if (this.item === 'repairtool') g.dialogue('repairTool');
+    g.onEvent('picked_' + this.item);
     g.mission.evaluate();
   }
 }
 
 /* ================================================================ Terminal */
-function terminalScreen(title, powered) {
+function terminalScreen(title, powered, brand = 'NEREID-9') {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 160;
   const g = c.getContext('2d');
@@ -373,7 +414,7 @@ function terminalScreen(title, powered) {
     if (!on) { tex.needsUpdate = true; return; }
     g.fillStyle = highlight ? '#7ffff2' : '#3de6d6';
     g.font = 'bold 15px monospace';
-    g.fillText('NEREID-9', 14, 26);
+    g.fillText(brand, 14, 26);
     g.font = '12px monospace';
     g.fillText(title.slice(0, 30), 14, 46);
     g.globalAlpha = 0.6;
@@ -400,7 +441,7 @@ export class Terminal extends Entity {
     grp.position.set(spec.x, by, spec.z);
     grp.rotation.y = this.rot;
     this.group = grp;
-    this.screen = terminalScreen(def.title, this.powered());
+    this.screen = terminalScreen(def.title, this.powered(), spec.brand);
     this.screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: this.screen.tex, emissiveIntensity: 1.3, roughness: 0.62 });
     if (spec.kind === 'console') {
       const w = spec.w || 1.6;
@@ -784,7 +825,11 @@ export class Drone extends Entity {
     const M = game.M;
     this.path = spec.path.map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.wp = 1;
-    this.pos.set(this.path[0].x, 2.2, this.path[0].z);
+    this.by = this.baseY();
+    this.hy = spec.hy ?? 2.2;
+    this.range = spec.range ?? 8.5;
+    this.patrolCol = spec.color ?? 0x46f0e0;
+    this.pos.set(this.path[0].x, this.by + this.hy, this.path[0].z);
     this.heading = 0;
     this.state = 'patrol';
     this.alert = 0;
@@ -795,8 +840,8 @@ export class Drone extends Entity {
     this.searchT = 0;
     this.route = null;
     this.routeT = 0;
-    this.sector = [21.5, 57, 62.5, 96];
-    this.scannable = 'drone';
+    this.sector = spec.sector || [21.5, 57, 62.5, 96];
+    this.scannable = spec.scan || 'drone';
     const grp = new THREE.Group();
     this.group = grp;
     mesh(GS, M.metalDark, 0.42, 0.22, 0.42, 0, 0, 0, grp);
@@ -816,23 +861,36 @@ export class Drone extends Entity {
       grp.add(r);
       this.rotors.push(r);
     }
-    this.eyeMat = emissive(0x46f0e0, 3);
+    this.eyeMat = emissive(this.patrolCol, 3);
     mesh(GS, this.eyeMat, 0.09, 0.07, 0.05, 0, -0.04, 0.4, grp, false);
     mesh(GB, M.metalDark, 0.04, 0.2, 0.04, 0.18, -0.24, 0.1, grp);
     mesh(GB, M.metalDark, 0.04, 0.2, 0.04, -0.18, -0.24, 0.1, grp);
-    this.cone = makeBeam(8.5, Math.tan(0.5) * 8.5, 0x46f0e0, 0.06);
+    this.cone = makeBeam(this.range, Math.tan(0.5) * this.range, this.patrolCol, 0.06);
     this.cone.position.set(0, -0.04, 0.42);
     this.cone.rotation.x = 0.22;
     grp.add(this.cone);
     this.addTo(grp);
-    this.light = game.pool.add({ x: this.pos.x, y: this.pos.y, z: this.pos.z, color: 0x46f0e0, intensity: 3, distance: 6, floor: 0, group: 'always', priority: 4 });
+    this.light = game.pool.add({ x: this.pos.x, y: this.pos.y, z: this.pos.z, color: this.patrolCol, intensity: 3, distance: 6, floor: this.floor, group: 'always', priority: 4 });
     this.sound = null;
     this.soundVol = 0.6;
     this.t = 0;
   }
   inSector(p) { const [x0, z0, x1, z1] = this.sector; return p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1; }
+  /** Ab Kapitel 6 ist die Drohne der Station abgestürzt; den Laborflügel gehören dann die Echos.
+   *  Drohnen mit spec.chapter fliegen nur in diesem Kapitel und bis spec.offFlag gesetzt ist. */
+  off() {
+    const s = this.spec, c = this.flags.chapter || 1;
+    if (s.chapter) return c !== s.chapter || !!(s.offFlag && this.flags[s.offFlag]);
+    return c >= 6;
+  }
+  on(floor) { return floor === this.floor && !this.off(); }
   reset() {
-    this.pos.set(this.path[0].x, 2.2, this.path[0].z);
+    const off = this.off();
+    this.group.visible = !off;
+    this.light.intensity = off ? 0 : 3;
+    this.soundVol = off ? 0 : 0.6;
+    this.sound?.set(off ? 0 : this.soundVol);
+    this.pos.set(this.path[0].x, this.by + this.hy, this.path[0].z);
     this.wp = 1; this.state = 'patrol'; this.stunT = 0; this.cool = 0; this.route = null; this.heading = 0; this.lostT = 0;
   }
   update(dt) {
@@ -844,7 +902,7 @@ export class Drone extends Entity {
     if (this.stunT > 0) {
       this.stunT -= dt;
       this.group.rotation.z = Math.sin(this.t * 13) * 0.3;
-      this.pos.y = damp(this.pos.y, 1.2, 3, dt);
+      this.pos.y = damp(this.pos.y, this.by + 1.2, 3, dt);
       this.eyeMat.emissive.setHex(0xffa640);
       this.eyeMat.emissiveIntensity = Math.random() < 0.3 ? 0.2 : 2;
       this.cone.visible = false;
@@ -857,13 +915,14 @@ export class Drone extends Entity {
     const sees = this.canSee(p);
     if (sees) {
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
-      const k = (1.4 - d / 8.5) * (p.flashlight ? 1.4 : 1) * (p.sneaking ? 0.6 : 1) * (this.state === 'chase' ? 3 : 1);
+      const k = (1.4 - d / this.range) * (p.flashlight ? 1.4 : 1) * (p.sneaking ? 0.6 : 1) * (this.state === 'chase' ? 3 : 1);
       g.detect(this, dt * k * 1.2, p.pos);
       this.lastSeen.copy(p.pos);
       this.lostT = 0;
     }
     // Gehör
-    const dist = p.floor === 0 ? this.pos.distanceTo(p.pos) : 99;
+    // waagerechter Abstand: die Drohne schwebt über Kopfhöhe
+    const dist = p.floor === this.floor ? Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) : 99;
     if (!sees && p.noise > 0.05 && dist < 2 + p.noise * 8 && this.state === 'patrol' && this.inSector(p.pos)) {
       this.state = 'suspicious';
       this.searchT = 4;
@@ -881,7 +940,7 @@ export class Drone extends Entity {
     } else if (this.state === 'chase') {
       speed = 3.7;
       if (!sees) this.lostT += dt;
-      if (this.lostT > 4 || !this.inSector(p.pos) || p.floor !== 0 || p.dead) {
+      if (this.lostT > 4 || !this.inSector(p.pos) || p.floor !== this.floor || p.dead) {
         this.state = 'search';
         this.searchT = 4.5;
       }
@@ -900,12 +959,12 @@ export class Drone extends Entity {
     if (target) this.moveTo(target, speed, dt);
     // Blick schwenkt bei Verdacht
     if (this.state === 'search' || this.state === 'suspicious') this.heading += Math.sin(this.t * 1.6) * dt * 1.2;
-    const col = this.state === 'chase' ? 0xff3a2a : this.state === 'patrol' ? 0x46f0e0 : 0xffa640;
+    const col = this.state === 'chase' ? 0xff3a2a : this.state === 'patrol' ? this.patrolCol : 0xffa640;
     this.eyeMat.emissive.setHex(col);
     this.eyeMat.emissiveIntensity = 3;
     this.cone.material.uniforms.uColor.value.setHex(col);
     this.light.color.setHex(col);
-    this.pos.y = 2.2 + Math.sin(this.t * 2.1) * 0.08;
+    this.pos.y = this.by + this.hy + Math.sin(this.t * 2.1) * 0.08;
     this.syncFx(dt);
   }
   syncFx(dt) {
@@ -916,18 +975,18 @@ export class Drone extends Entity {
     if (this.sound) this.sound.move(this.pos);
   }
   canSee(p) {
-    if (p.floor !== 0 || p.dead) return false;
+    if (p.floor !== this.floor || p.dead) return false;
     const target = new THREE.Vector3(p.pos.x, p.pos.y + 1.0, p.pos.z);
     const d = this.pos.distanceTo(target);
-    if (d > 8.5) return false;
+    if (d > this.range) return false;
     const fwd = new THREE.Vector3(Math.sin(this.heading), -0.22, Math.cos(this.heading)).normalize();
     const dir = target.clone().sub(this.pos).normalize();
     const close = d < 1.8;
     if (!close && Math.acos(clamp(fwd.dot(dir), -1, 1)) > 0.55) return false;
-    return this.game.lineOfSight(0, this.pos, target);
+    return this.game.lineOfSight(this.floor, this.pos, target);
   }
   alarm(at) {
-    if (this.stunT > 0) return;
+    if (this.stunT > 0 || this.off()) return;
     if (this.state !== 'chase') this.game.audio.play('drone_alert', { pos: this.pos });
     this.state = 'chase';
     this.lostT = 0;
@@ -943,7 +1002,7 @@ export class Drone extends Entity {
   }
   followRoute(dt, goal) {
     this.routeT -= dt;
-    const grid = this.game.world.floors[0];
+    const grid = this.game.world.floors[this.floor];
     if (!this.route || this.routeT <= 0) {
       this.routeT = 0.5;
       const r = grid.path(Math.floor(this.pos.x), Math.floor(this.pos.z), Math.floor(goal.x), Math.floor(goal.z), 3000);
@@ -964,10 +1023,10 @@ export class Drone extends Entity {
       const s = Math.min(d, speed * dt);
       const nx = this.pos.x + (dx / d) * s, nz = this.pos.z + (dz / d) * s;
       // geschlossene Türen und Wände halten die Drohne auf
-      for (const b of this.game.world.blockers[0]) {
+      for (const b of this.game.world.blockers[this.floor]) {
         if (b.door && b.on !== false && segmentHitsBox(this.pos.x, this.pos.z, nx + (dx / d) * 0.4, nz + (dz / d) * 0.4, b)) return;
       }
-      if (this.game.world.floors[0].solidAt(nx, nz)) return;
+      if (this.game.world.floors[this.floor].solidAt(nx, nz)) return;
       this.pos.x = nx;
       this.pos.z = nz;
     }
@@ -977,7 +1036,7 @@ export class Drone extends Entity {
     this.cool = 2.6;
     g.audio.play('zap', { pos: this.pos });
     const dir = new THREE.Vector3(p.pos.x - this.pos.x, 0, p.pos.z - this.pos.z).normalize();
-    g.damage(34, 'drone', dir);
+    g.damage(this.spec.dmg ?? 34, this.spec.cause || 'drone', dir);
     g.flashFx(0.25);
   }
   onFlash(from) {
@@ -1026,7 +1085,8 @@ export class Driftling extends Entity {
     this.bounds = spec.bounds || null;
   }
   /** Biofilm-Entscheidung aus Kapitel 2 (nur Driftlinge der Hydroponik). */
-  mode() { return this.spec.home === 'hydro' ? this.flags.dec_biofilm : null; }
+  mode() { return this.spec.home === 'hydro' ? this.flags.dec_biofilm : this.spec.calm ? 'awake' : null; }
+  on(floor) { return floor === this.floor && !(this.spec.minCh && (this.flags.chapter || 1) < this.spec.minCh); }
   update(dt, t, pulse) {
     const g = this.game, p = g.player, fl = this.floor;
     const mode = this.mode();
@@ -1042,8 +1102,17 @@ export class Driftling extends Entity {
     const d = p.floor === fl ? this.pos.distanceTo(chest) : 99;
     let desired = new THREE.Vector3();
     let speed = 0.6;
-    const attracted = !passive && p.floor === fl && !p.dead && ((p.flashlight && p.lightLevel > 0.5 && d < 14) || d < 3.2);
-    if (this.fleeT > 0 && d < 30) {
+    const lure = passive ? null : g.lureFor?.(this.pos, fl);
+    const attracted = !passive && !lure && p.floor === fl && !p.dead && ((p.flashlight && p.lightLevel > 0.5 && d < 14) || d < 3.2);
+    if (lure && this.fleeT <= 0) {
+      // Rotes Licht (Fackel, Warnleuchte) zieht stärker als die Lampe
+      desired.subVectors(lure, this.pos);
+      const ld = desired.length();
+      desired.normalize().multiplyScalar(ld > 1.6 ? 1 : 0.15);
+      desired.x += Math.sin(this.t * 1.3 + this.wander) * 0.5;
+      desired.z += Math.cos(this.t * 1.1 + this.wander) * 0.5;
+      speed = 1.8;
+    } else if (this.fleeT > 0 && d < 30) {
       desired.subVectors(this.pos, chest).setY(0).normalize();
       speed = 3.2;
     } else if (attracted && g.lineOfSight(fl, this.pos, chest)) {
@@ -1065,7 +1134,7 @@ export class Driftling extends Entity {
     if (!blocked(np.x, this.pos.z)) this.pos.x = np.x; else this.vel.x *= -0.5;
     if (!blocked(this.pos.x, np.z)) this.pos.z = np.z; else this.vel.z *= -0.5;
     const fy = g.floorAt(fl, this.pos.x, this.pos.z), cy = g.ceilingAt(fl, this.pos.x, this.pos.z) + 0.25;
-    const wantY = attracted ? chest.y + 0.3 : this.home.y + Math.sin(this.t * 0.4) * 0.5;
+    const wantY = lure ? lure.y + 0.4 + Math.sin(this.t * 0.9 + this.wander) * 0.5 : attracted ? chest.y + 0.3 : this.home.y + Math.sin(this.t * 0.4) * 0.5;
     this.pos.y = clamp(damp(this.pos.y + this.vel.y * dt, wantY, 1.2, dt), fy + 0.8, Math.max(fy + 0.9, cy - 0.7));
     // Berührung
     if (!passive && d < 1.15 && this.cool <= 0 && this.fleeT <= 0) {
@@ -1296,8 +1365,10 @@ export class Lift extends Entity {
   interact() {
     const g = this.game;
     if (!this.ready()) {
-      g.audio.play('locked', { pos: this.focus() });
-      g.ui.notify(this.spec.locked || 'Keine Energie. Der Lift hängt an der Hauptversorgung.');
+      if (!this.spec.silentLock?.(this.flags)) {
+        g.audio.play('locked', { pos: this.focus() });
+        g.ui.notify(this.spec.locked || 'Keine Energie. Der Lift hängt an der Hauptversorgung.');
+      }
       if (this.spec.id === 'shaft') g.onEvent('shaftLocked');
       if (this.spec.lockEvent) g.onEvent(this.spec.lockEvent);
       return;
@@ -1428,7 +1499,9 @@ export class Leviathan extends Entity {
     this.pos.set(-100, -100, -100);
   }
   reset() { this.active = false; this.group.visible = false; this.pos.set(-100, -100, -100); }
-  start() {
+  /** route: optionale Bahn u → Vector3 (0 … 1), sonst der Überflug aus Kapitel 1. */
+  start(route = null) {
+    this.route = route;
     this.active = true;
     this.t = 0;
     this.group.visible = true;
@@ -1442,7 +1515,7 @@ export class Leviathan extends Entity {
     const k = this.t / this.dur;
     if (k >= 1) { this.active = false; this.group.visible = false; this.pos.set(-100, -100, -100); return; }
     // Bahn: von Osten nach Westen über der Ebene, in 18–22 m Höhe
-    const head = (u) => new THREE.Vector3(lerp(170, -20, u), 19 + Math.sin(u * 5) * 1.5, 128 - Math.sin(u * Math.PI) * 14);
+    const head = this.route || ((u) => new THREE.Vector3(lerp(170, -20, u), 19 + Math.sin(u * 5) * 1.5, 128 - Math.sin(u * Math.PI) * 14));
     for (let i = 0; i < this.segs.length; i++) {
       const u = k - i * 0.012;
       const p = head(u);

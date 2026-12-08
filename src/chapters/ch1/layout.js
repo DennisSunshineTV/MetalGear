@@ -1,4 +1,4 @@
-// Kapitel 1 · Aufbau von Nereid-9: Raster aller Ebenen (Station, Höhlen, Unterdeck, Wohnmodul, Kernebene), Geometrie, Requisiten und Objekt-Spezifikationen.
+// Kapitel 1 · Aufbau von Nereid-9: Raster aller Ebenen (Station, Höhlen, Unterdeck, Wohnmodul, Kernebene, Tiefe Höhlen, Funkkuppel, Labor Null, Bohrstollen, Graben, Ursprung, ARGUS, Grund), Geometrie, Requisiten und Objekt-Spezifikationen.
 import * as THREE from 'three';
 import { Grid, T, isInteriorType } from '../../world/grid.js';
 import { Batcher, buildStructure, buildCaves, buildTerrain, buildWater, makeBoulderGeos, scatterBoulders } from '../../world/builder.js';
@@ -7,6 +7,14 @@ import { smoothstep, clamp, mulberry32 } from '../../core/engine.js';
 import { UNDER_Y, ZONES2, SHAFT, buildFloor2, populate2 } from '../ch2/layout.js';
 import { HAB_Y, ZONES3, buildFloor3, populate3, populateDeck3, addTube } from '../ch3/layout.js';
 import { CORE_Y, ZONES4, buildFloor4, populate4, populateEnergy4, addCoreShaft } from '../ch4/layout.js';
+import { DEEP_Y, ZONES5, CAGE, buildFloor5, populate5, populateDeep1, carveDeepShaft1, cageFlat } from '../ch5/layout.js';
+import { DOME_Y, ZONES6, buildFloor6, populate6, populateStation6, addMast } from '../ch6/layout.js';
+import { LAB_Y, ZONES7, buildFloor7, populate7, populateStation7, addShaft0 } from '../ch7/layout.js';
+import { STOLLEN_Y, ZONES8, buildFloor8, populate8, populateStation8, addExit8, capsuleCable } from '../ch8/layout.js';
+import { TRENCH_Y, ZONES9, buildFloor9, populate9, populateStation9, addHut9 } from '../ch9/layout.js';
+import { ORIGIN_Y, ZONES10, buildFloor10, populate10 } from '../ch10/layout.js';
+import { ARGUS_Y, ZONES11, buildFloor11, populate11 } from '../ch11/layout.js';
+import { ABYSS_Y, ZONES12, buildFloor12, populate12 } from '../ch12/layout.js';
 
 export const W = 170, H = 150, CAVE_Y = -18;
 
@@ -37,13 +45,21 @@ export const ZONES = [
   ...ZONES2,
   ...ZONES3,
   ...ZONES4,
+  ...ZONES5,
+  ...ZONES6,
+  ...ZONES7,
+  ...ZONES8,
+  ...ZONES9,
+  ...ZONES10,
+  ...ZONES11,
+  ...ZONES12,
 ];
 export const Z = Object.fromEntries(ZONES.map((z, i) => [z.id, i]));
 
 export const START = { x: 80, z: 131.5, yaw: 0 };
 export const LIFT = { x: 144, z: 59, x0: 142, x1: 146, z0: 57, z1: 61 };
 export const RESONANCE = { x: 66, z: 40 };
-export const FLOOR_Y = [0, CAVE_Y, UNDER_Y, HAB_Y, CORE_Y];
+export const FLOOR_Y = [0, CAVE_Y, UNDER_Y, HAB_Y, CORE_Y, DEEP_Y, DOME_Y, LAB_Y, STOLLEN_Y, TRENCH_Y, ORIGIN_Y, ARGUS_Y, ABYSS_Y];
 
 /* ------------------------------------------------------------ Raster */
 function doorCells(g, id, x0, z0, x1, z1, o = {}) {
@@ -88,6 +104,8 @@ function buildFloor0(noise) {
   for (let z = SHAFT.z0; z < SHAFT.z1; z++) for (let x = SHAFT.x0; x < SHAFT.x1; x++) g.set(x, z, T.LIFT);
   // Kernschacht zur Kernebene (Kapitel 4)
   addCoreShaft(g);
+  // Mastlift zur Funkkuppel (Kapitel 6)
+  addMast(g);
 
   const doors = [
     doorCells(g, 'airlockOuter', 79, 102, 80, 102, { lock: 'airlock' }),
@@ -103,12 +121,16 @@ function buildFloor0(noise) {
     doorCells(g, 'labCorr', 63, 76, 63, 77, { lock: 'keycardB' }),
     doorCells(g, 'samples', 25, 87, 26, 87),
     doorCells(g, 'signal', 34, 87, 35, 87),
-    doorCells(g, 'quarantine', 30, 69, 31, 69, { lock: 'sealed' }),
+    doorCells(g, 'quarantine', 30, 69, 31, 69, { lock: 'sealed', unseal: 'quarantineOpen' }),
     doorCells(g, 'energyCorr', 96, 74, 96, 75),
     doorCells(g, 'energy', 120, 74, 120, 75, { lock: 'jammed' }),
     doorCells(g, 'pump', 133, 83, 134, 83),
     doorCells(g, 'booth', 125, 62, 126, 62),
   ];
+  // Schacht 0 hinter der Sicherheitszentrale (Kapitel 7)
+  doors.push(addShaft0(g, ZONES, Z));
+  doors.push(addExit8(g, ZONES, Z));
+  doors.push(addHut9(g, ZONES, Z));
   // offener Durchgang Laborkorridor -> Labor
   g.set(39, 76, T.FLOOR); g.set(39, 77, T.FLOOR); g.setZone(39, 76, Z.labCorr); g.setZone(39, 77, Z.labCorr);
 
@@ -194,6 +216,8 @@ function buildFloor1(noise) {
   capsule(86, 47, 78, 44, 2.4);
   circle(66, 40, 13);
   capsule(56, 33, 47, 27, 2.0);
+  // Kapitel 5: Gang hinter dem Kristallvorhang zum Förderschacht
+  carveDeepShaft1(circle, capsule);
   const doors = [doorCells(g, 'outpostCave', 131, 60, 131, 61)];
   return { g, doors };
 }
@@ -230,7 +254,7 @@ export function buildWorld({ scene, M, pool, noise, onProgress }) {
   const caveFloor = (x, z) => {
     const k = smoothstep(1.5, 6, Math.hypot(x - 130.5, z - 61));
     const bowl = -smoothstep(13, 2, Math.hypot(x - RESONANCE.x, z - RESONANCE.z)) * 1.4;
-    return CAVE_Y + k * (noise.fbm2(x * 0.09, z * 0.09, 3) * 0.9 + 0.2 + bowl);
+    return CAVE_Y + k * cageFlat(x, z) * (noise.fbm2(x * 0.09, z * 0.09, 3) * 0.9 + 0.2 + bowl);
   };
   const caveCeil = (x, z) => {
     const d = dw(x, z);
@@ -243,20 +267,38 @@ export function buildWorld({ scene, M, pool, noise, onProgress }) {
   addTube(g2);
   const { g: g3, doors: doors3 } = buildFloor3(W, H, Z, ZONES);
   const { g: g4, doors: doors4 } = buildFloor4(W, H, Z, ZONES);
+  const { g: g5 } = buildFloor5(W, H, Z, noise);
+  const { g: g6, doors: doors6 } = buildFloor6(W, H, Z, ZONES);
+  const { g: g7, doors: doors7 } = buildFloor7(W, H, Z, ZONES);
+  const { g: g8, doors: doors8 } = buildFloor8(W, H, Z, ZONES);
+  const { g: g9, doors: doors9 } = buildFloor9(W, H, Z, ZONES, noise);
+  const { g: g10 } = buildFloor10(W, H, Z, noise);
+  const { g: g11, doors: doors11 } = buildFloor11(W, H, Z, ZONES);
+  const { g: g12, doors: doors12 } = buildFloor12(W, H, Z, ZONES, noise);
   onProgress?.(0.45, 'Station wird errichtet …');
 
-  const floors = [g0, g1, g2, g3, g4];
+  const floors = [g0, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12];
   const groups = floors.map(() => new THREE.Group());
   groups.forEach((gr) => scene.add(gr));
   const colliders = floors.map(() => []), circles = floors.map(() => []), blockers = floors.map(() => []);
-  const scans = [], anim = [], specs = [], boulders0 = [], boulders1 = [];
-  const b0 = new Batcher(40), b1 = new Batcher(40), b2 = new Batcher(40), b3 = new Batcher(40), b4 = new Batcher(40);
+  const scans = [], anim = [], specs = [], boulders0 = [], boulders1 = [], boulders5 = [], boulders9 = [], boulders10 = [], boulders12 = [];
+  const b0 = new Batcher(40), b1 = new Batcher(40), b2 = new Batcher(40), b3 = new Batcher(40), b4 = new Batcher(40), b5 = new Batcher(40), b6 = new Batcher(40), b7 = new Batcher(40), b8 = new Batcher(40), b9 = new Batcher(40), b10 = new Batcher(40), b11 = new Batcher(40), b12 = new Batcher(40);
   buildStructure(g0, ZONES, M, b0);
   buildStructure(g1, ZONES, M, b1);
   buildStructure(g2, ZONES, M, b2);
   buildStructure(g3, ZONES, M, b3);
   buildStructure(g4, ZONES, M, b4);
+  buildStructure(g6, ZONES, M, b6);
+  buildStructure(g7, ZONES, M, b7);
+  buildStructure(g8, ZONES, M, b8);
+  buildStructure(g9, ZONES, M, b9);
+  buildStructure(g11, ZONES, M, b11);
+  buildStructure(g12, ZONES, M, b12);
   buildCaves(g1, M, noise, groups[1]);
+  buildCaves(g5, M, noise, groups[5]);
+  buildCaves(g9, M, noise, groups[9]);
+  buildCaves(g10, M, noise, groups[10]);
+  buildCaves(g12, M, noise, groups[12]);
   const water = buildWater(g0, M, groups[0]);
   const water3 = buildWater(g3, M, groups[3]);
   const terrainMesh = buildTerrain(terrain, M, -40, -10, W + 40, H + 40, 1);
@@ -268,6 +310,14 @@ export function buildWorld({ scene, M, pool, noise, onProgress }) {
     groundY: (x, z) => floors[floor].ground(x, z),
   });
   const c0 = mk(0, b0, 11), c1 = mk(1, b1, 23), c2 = mk(2, b2, 37), c3 = mk(3, b3, 53), c4 = mk(4, b4, 71);
+  const c5 = Object.assign(mk(5, b5, 97), { grid: g5, ceilY: (x, z) => g5.ceilFn(x, z), Z });
+  const c6 = mk(6, b6, 113);
+  const c7 = mk(7, b7, 131);
+  const c8 = mk(8, b8, 151);
+  const c9 = Object.assign(mk(9, b9, 173), { grid: g9, ceilY: (x, z) => g9.ceilFn(x, z), Z });
+  const c10 = Object.assign(mk(10, b10, 191), { grid: g10, ceilY: (x, z) => g10.ceilFn(x, z), Z });
+  const c11 = mk(11, b11, 211);
+  const c12 = Object.assign(mk(12, b12, 233), { grid: g12, ceilY: (x, z) => g12.ceilFn(x, z), Z });
   onProgress?.(0.6, 'Requisiten werden platziert …');
   const hologramRooms = [
     [77, 96, 82, 101, 4], [64, 74, 95, 94, 6], [50, 84, 62, 94, 4], [97, 80, 116, 94, 4], [70, 56, 89, 72, 5],
@@ -282,17 +332,45 @@ export function buildWorld({ scene, M, pool, noise, onProgress }) {
   ch3.water = water3;
   const ch4e = populateEnergy4(c0, specs);
   const ch4 = populate4(c4, specs);
+  const ch5a = populateDeep1(c1, specs, caveFloor, caveCeil);
+  const ch5 = populate5(c5, specs, boulders5);
+  populateStation6(c0, specs);
+  const ch6 = populate6(c6, specs);
+  populateStation7(c0, specs);
+  const ch7 = populate7(c7, specs);
+  populateStation8(c0, specs);
+  const ch8 = populate8(c8, specs);
+  ch8.cable = capsuleCable(c0, 80, terrain(80, 136), 136);
+  populateStation9(c0, specs);
+  const ch9 = populate9(c9, specs, boulders9);
+  const ch10 = populate10(c10, specs, boulders10);
+  const ch11 = populate11(c11, specs);
+  const ch12 = populate12(c12, specs, boulders12);
+  // Förderkorb und Kristallvorhang frei von Felsbrocken halten
+  const clear1 = boulders1.filter((b) => Math.hypot(b.x - CAGE.x, b.z - CAGE.z) > 4.2 && Math.hypot(b.x - 72.2, b.z - 22.2) > 3.4);
+  boulders1.length = 0;
+  boulders1.push(...clear1);
 
   for (const d of doors0) specs.push({ ...d, floor: 0 });
   for (const d of doors1) specs.push({ ...d, floor: 1 });
   for (const d of doors2) specs.push({ ...d, floor: 2 });
   for (const d of doors3) specs.push({ ...d, floor: 3 });
   for (const d of doors4) specs.push({ ...d, floor: 4 });
+  for (const d of doors6) specs.push({ ...d, floor: 6 });
+  for (const d of doors7) specs.push({ ...d, floor: 7 });
+  for (const d of doors8) specs.push({ ...d, floor: 8 });
+  for (const d of doors9) specs.push({ ...d, floor: 9 });
+  for (const d of doors11) specs.push({ ...d, floor: 11 });
+  for (const d of doors12) specs.push({ ...d, floor: 12 });
 
   const geos = makeBoulderGeos(noise, 6);
   scatterBoulders(boulders0, geos, M.rock, groups[0]);
   scatterBoulders(boulders1, geos, M.rock, groups[1]);
-  for (const [b, grp] of [[b0, groups[0]], [b1, groups[1]], [b2, groups[2]], [b3, groups[3]], [b4, groups[4]]]) {
+  scatterBoulders(boulders5, geos, M.rock, groups[5]);
+  scatterBoulders(boulders9, geos, M.rock, groups[9]);
+  scatterBoulders(boulders10, geos, M.rock, groups[10]);
+  scatterBoulders(boulders12, geos, M.rock, groups[12]);
+  for (const [b, grp] of [[b0, groups[0]], [b1, groups[1]], [b2, groups[2]], [b3, groups[3]], [b4, groups[4]], [b5, groups[5]], [b6, groups[6]], [b7, groups[7]], [b8, groups[8]], [b9, groups[9]], [b10, groups[10]], [b11, groups[11]], [b12, groups[12]]]) {
     const glass = b.glass || [];
     b.build(grp);
     glass.forEach((m) => grp.add(m));
@@ -300,7 +378,7 @@ export function buildWorld({ scene, M, pool, noise, onProgress }) {
   onProgress?.(0.8, 'Lichter werden kalibriert …');
 
   return {
-    floors, zones: ZONES, Z, groups, ch2, ch3, ch4, ch4e, colliders, circles, blockers, scans, anim, specs,
+    floors, zones: ZONES, Z, groups, ch2, ch3, ch4, ch4e, ch5, ch5a, ch6, ch7, ch8, ch9, ch10, ch11, ch12, colliders, circles, blockers, scans, anim, specs,
     water, terrain, caveFloor, caveCeil, holo, start: { ...START, y: terrain(START.x, START.z) },
   };
 }
@@ -436,7 +514,7 @@ function populateStation(c, specs, hologramRooms) {
   note('weapons', 62.3, 1.3, 92.5, -H2, { label: 'Waffenschrank untersuchen' });
   P.serverRack(c, 61.5, 84.6, PI);
   P.ceilingLamp(c, 56, 87, 4, 'main'); P.ceilingLamp(c, 56, 92, 4, 'main');
-  P.emergencyLamp(c, 62.95, 3.0, 86, -H2); P.emergencyLamp(c, 50.05, 3.2, 85, H2);
+  P.emergencyLamp(c, 62.95, 3.0, 86, -H2); P.emergencyLamp(c, 50.05, 3.2, 94, H2);
 
   /* Forschungsbüros */
   for (const x of [100, 108, 114]) P.ceilingLamp(c, x, 87.5, 4, 'main', { k: 7 });
