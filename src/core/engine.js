@@ -119,6 +119,7 @@ export const DEFAULT_SETTINGS = {
   tts: true,
   headBob: true,
   fps: false,
+  voice: 'ki',
 };
 /** Standardwerte für dieses Gerät (Touch-Geräte starten mit niedriger Grafikqualität). */
 export function defaultSettings() {

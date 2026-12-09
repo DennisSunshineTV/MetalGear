@@ -947,6 +947,7 @@ export class UI {
         <label>Effekte<input type="range" min="0" max="1" step="0.05" data-k="sfx"><output></output></label>
         <div class="set-row">Grafikqualität<div class="seg" data-k="quality"><button data-v="niedrig">Niedrig</button><button data-v="mittel">Mittel</button><button data-v="hoch">Hoch</button></div></div>
         <div class="set-row">FPS-Anzeige<div class="seg seg-fps" data-k="fps"><button data-v="1">Einschalten</button><button data-v="0">Ausschalten</button></div></div>
+        <div class="set-row">Stimme<div><div class="seg seg-voice" data-k="voice"><button data-v="ki">KI</button><button data-v="w">Sprecherin</button><button data-v="m">Sprecher</button></div><div class="set-note voice-note"></div></div></div>
         <label class="tog"><input type="checkbox" data-k="invertY">Maus-Y umkehren</label>
         <label class="tog"><input type="checkbox" data-k="marker">Zielmarkierung anzeigen</label>
         <label class="tog"><input type="checkbox" data-k="headBob">Kamerabewegung beim Gehen</label>
@@ -955,8 +956,20 @@ export class UI {
       <div class="panel-foot"><button class="btn set-reset" type="button">Standard-Einstellungen zurücksetzen</button><button class="btn back">Zurück</button></div>`, false);
     const fmt = (k, v) => (k === 'fov' ? v + '°' : k === 'sensitivity' ? (+v).toFixed(2) : Math.round(v * 100) + ' %');
     const ranges = [...wrap.querySelectorAll('input[type=range]')], checks = [...wrap.querySelectorAll('input[type=checkbox]')];
-    const seg = $(wrap, '.seg[data-k=quality]'), segFps = $(wrap, '.seg-fps');
+    const seg = $(wrap, '.seg[data-k=quality]'), segFps = $(wrap, '.seg-fps'), segVoice = $(wrap, '.seg-voice'), voiceNote = $(wrap, '.voice-note');
+    const voiceInfo = () => {
+      const a = g.audio, mode = s.voice || 'ki', v = a.voiceFor(mode);
+      if (!window.speechSynthesis) { voiceNote.textContent = 'Dieser Browser hat keine Sprachausgabe.'; return; }
+      if (!v) { voiceNote.textContent = 'Keine deutsche Stimme gefunden.'; return; }
+      const name = v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s*-\s*German.*$/i, '').replace(/\s*\(.*?\)/g, '');
+      voiceNote.textContent = mode === 'ki' ? `Bisherige Stimme · ${name}`
+        : a.voiceNatural(mode) ? `Natürliche Stimme · ${name}`
+        : `${name} · Für eine natürliche Stimme das Spiel in Microsoft Edge oder Chrome öffnen.`;
+    };
+    g.audio.onVoices = () => { if (wrap.isConnected) voiceInfo(); };
     const segSel = () => {
+      segVoice.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === (s.voice || 'ki')));
+      voiceInfo();
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === s.quality));
       segFps.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', (b.dataset.v === '1') === !!s.fps));
     };
@@ -976,6 +989,12 @@ export class UI {
     });
     seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.quality = b.dataset.v; segSel(); g.applySettings(); }));
     segFps.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.fps = b.dataset.v === '1'; segSel(); g.applySettings(); }));
+    segVoice.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      s.voice = b.dataset.v; segSel(); g.applySettings();
+      // Hörprobe
+      g.audio.stopSpeech();
+      g.audio.speak('Hier spricht Sera. Nereid-9 liegt 186 Meter unter dem Meer, und das Signal hört nicht auf.', { rate: 1 }, s.voice, true);
+    }));
     $(wrap, '.set-reset').addEventListener('click', () => {
       Object.assign(s, defaultSettings());
       fill();

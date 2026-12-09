@@ -260,6 +260,7 @@ button { font: inherit; color: inherit; }
 .set-grid .tog input { width: 20px; height: 20px; accent-color: var(--teal); }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg button { padding: 8px 14px; border-radius: 5px; border: 1px solid var(--line); background: transparent; color: #a8c4c9; font: 600 14px var(--disp); cursor: pointer; }
+.set-note { margin-top: 6px; font-size: 12.5px; color: var(--dim, #8fb0b6); }
 .seg button.sel { background: rgba(95, 247, 232, 0.14); border-color: var(--teal); color: #fff; }
 .controls, .about { width: min(680px, 96vw); }
 .ctl-body { overflow-y: auto; padding: 4px 20px 18px; }

@@ -15,6 +15,7 @@ export class AudioEngine {
     this.eventTimer = 4;
     this.tts = false;
     this.voices = [];
+    this.voiceMode = 'ki';
   }
 
   /* ------------------------------------------------------------ Aufbau */
@@ -71,7 +72,7 @@ export class AudioEngine {
     this.chordIdx = 0;
     this.padVoices = [];
     if (window.speechSynthesis) {
-      const load = () => { this.voices = window.speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang)); };
+      const load = () => { this.voices = window.speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang)); this.onVoices?.(); };
       load();
       window.speechSynthesis.onvoiceschanged = load;
     }
@@ -457,19 +458,98 @@ export class AudioEngine {
   }
 
   /* ------------------------------------------------------------ Sprache */
-  speak(text, sp) {
-    if (!this.tts || !window.speechSynthesis) return;
+  /** Browserstimme für einen Stimmen-Modus: 'ki' = bisherige Stimme, 'w' = Sprecherin, 'm' = Sprecher. */
+  voiceFor(mode = this.voiceMode) {
+    const vs = this.voices;
+    if (!vs.length) return null;
+    if (mode !== 'w' && mode !== 'm') return vs[0];
+    let best = null, bs = -Infinity;
+    for (const v of vs) {
+      const g = voiceGender(v.name);
+      let s = 0;
+      if (/natural|neural|online|premium|enhanced/i.test(v.name)) s += 100; // neuronale Stimmen klingen menschlich
+      if (/google/i.test(v.name)) s += 40;
+      if (g === mode) s += 60; else if (g) s -= 80;
+      if (/^de[-_]DE/i.test(v.lang)) s += 10;
+      if (/multilingual/i.test(v.name)) s -= 5;
+      if (v === vs[0] && vs.length > 1) s -= 30; // möglichst nicht dieselbe wie „KI“
+      if (s > bs) { bs = s; best = v; }
+    }
+    return best;
+  }
+  /** Ist für den Modus eine natürlich klingende (neuronale) Stimme da? */
+  voiceNatural(mode) { const v = this.voiceFor(mode); return !!v && /natural|neural|online|premium|enhanced|google/i.test(v.name); }
+
+  speak(text, sp, mode = this.voiceMode, force = false) {
+    if ((!this.tts && !force) || !window.speechSynthesis) return;
     try {
-      const u = new SpeechSynthesisUtterance(text.replace(/\[[^\]]+\]/g, ''));
-      u.lang = 'de-DE';
-      if (this.voices.length) u.voice = this.voices[0];
-      u.pitch = sp?.pitch ?? 1;
-      u.rate = sp?.rate ?? 1;
-      u.volume = Math.min(1, this.vol.master * 1.1);
-      window.speechSynthesis.speak(u);
+      const human = mode === 'w' || mode === 'm';
+      const voice = this.voiceFor(mode);
+      const clean = speechText(text);
+      // Lange Texte satzweise sprechen (Chrome bricht lange Äußerungen sonst nach ~15 s ab)
+      const parts = human ? clean.match(/[^.!?]+[.!?]*\s*/g) || [clean] : [clean];
+      const chunks = [];
+      for (const p of parts) { if (chunks.length && (chunks[chunks.length - 1] + p).length < 180) chunks[chunks.length - 1] += p; else chunks.push(p); }
+      for (const t of chunks) {
+        if (!t.trim()) continue;
+        const u = new SpeechSynthesisUtterance(t.trim());
+        u.lang = voice?.lang || 'de-DE';
+        if (voice) u.voice = voice;
+        if (human) {
+          // Natürliche Stimmen nicht verbiegen: Tonhöhe bleibt, Tempo nur leicht nach Figur
+          const gNat = this.voiceNatural(mode);
+          u.pitch = gNat ? 1 : (mode === 'm' && voiceGender(voice?.name) !== 'm' ? 0.82 : 1);
+          u.rate = Math.min(1.06, Math.max(0.9, sp?.rate ?? 1));
+        } else {
+          u.pitch = sp?.pitch ?? 1;
+          u.rate = sp?.rate ?? 1;
+        }
+        u.volume = Math.min(1, this.vol.master * 1.1);
+        window.speechSynthesis.speak(u);
+      }
     } catch (e) { /* kein TTS */ }
   }
   stopSpeech() { try { window.speechSynthesis?.cancel(); } catch (e) { /* egal */ } }
+}
+
+/* Bekannte Stimmennamen (Windows/Edge, Chrome, macOS, Android) → Geschlecht */
+const FEMALE = /katja|amala|seraphina|louisa|tanja|elke|gisela|klarissa|maja|hedda|anna|petra|vicki|marlene|helena|leni|ingrid|sabine|yannick?a|google deutsch|frau|female|weiblich/i;
+const MALE = /conrad|killian|florian|kasper|ralf|bernd|christoph|kasimir|georg|stefan|jonas|jan\b|markus|yannick|viktor|martin|hans|mann|male|männlich/i;
+export function voiceGender(name = '') {
+  if (/\bfemale\b|weiblich/i.test(name)) return 'w';
+  if (/\bmale\b|männlich/i.test(name)) return 'm';
+  if (MALE.test(name) && !/yannicka/i.test(name)) return 'm';
+  if (FEMALE.test(name)) return 'w';
+  return null;
+}
+
+/** Bereitet Spieltext zum Vorlesen auf: Abkürzungen, Einheiten, Zeichen und Großschrift so, wie ein Mensch sie spricht. */
+const ACRONYMS = new Set(['KI', 'DNA', 'RNA', 'CO2', 'SOS', 'ID', 'OK', 'UV', 'LED', 'GPS', 'EKG', 'NX', 'SD', 'PIN']);
+export function speechText(text) {
+  let t = String(text).replace(/\[[^\]]+\]/g, ' ');
+  const W = [
+    [/\bz\.\s?B\./g, 'zum Beispiel'], [/\bd\.\s?h\./g, 'das heißt'], [/\bu\.\s?a\./g, 'unter anderem'], [/\bo\.\s?ä\./g, 'oder ähnlich'],
+    [/\busw\./g, 'und so weiter'], [/\bbzw\./g, 'beziehungsweise'], [/\bca\./g, 'circa'], [/\bggf\./g, 'gegebenenfalls'],
+    [/\bDr\./g, 'Doktor'], [/\bProf\./g, 'Professor'], [/\bNr\./g, 'Nummer'], [/\bKap\./g, 'Kapitel'], [/\bvgl\./g, 'vergleiche'],
+    [/\bmax\./g, 'maximal'], [/\bmin\./g, 'mindestens'], [/\bStd\./g, 'Stunden'], [/\bsek\./gi, 'Sekunden'], [/\bMio\./g, 'Millionen'],
+  ];
+  for (const [a, b] of W) t = t.replace(a, b);
+  // Codes und PINs Ziffer für Ziffer („eins, sieben, null, vier“ statt „eintausendsiebenhundertvier“)
+  t = t.replace(/((?:Code|PIN|Kombination)[^.!?\d]{0,32})(\d{3,6})\b/g, (w, pre, d) => pre + d.split('').join(' '));
+  t = t
+    .replace(/[−–](?=\s?\d)/g, 'minus ')
+    .replace(/(\d)\s?°C\b/g, '$1 Grad Celsius').replace(/(\d)\s?°/g, '$1 Grad')
+    .replace(/(\d)\s?%/g, '$1 Prozent')
+    .replace(/(\d)\s?km\b/g, '$1 Kilometer').replace(/(\d)\s?cm\b/g, '$1 Zentimeter').replace(/(\d)\s?mm\b/g, '$1 Millimeter')
+    .replace(/(\d)\s?m\b(?!\w)/g, '$1 Meter').replace(/(\d)\s?kW\b/g, '$1 Kilowatt').replace(/(\d)\s?kg\b/g, '$1 Kilogramm')
+    .replace(/(\d)\s?s\b(?!\w)/g, '$1 Sekunden').replace(/(\d)\s?Hz\b/g, '$1 Hertz').replace(/(\d)\s?mSv\b/g, '$1 Millisievert')
+    .replace(/(\d),(\d)/g, '$1 Komma $2')
+    .replace(/(\d)\s?×\s?(\d)/g, '$1 mal $2').replace(/\s?→\s?/g, ' nach ').replace(/·/g, ',').replace(/&/g, ' und ')
+    .replace(/…|\.\.\./g, ', ').replace(/\s[—–-]\s/g, ', ').replace(/[„“”"«»‚‘’*_#]/g, '')
+    // GROSSGESCHRIEBENE Wörter wie Namen lesen, nicht buchstabieren (NEREID → Nereid); echte Abkürzungen bleiben
+    .replace(/\b([A-ZÄÖÜ]{2})([A-ZÄÖÜß]{2,})\b/g, (w, a, b) => (ACRONYMS.has(w) ? w : a[0] + (a[1] + b).toLowerCase()))
+    .replace(/\n+/g, '. ').replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/([,.]){2,}/g, '$1').trim();
+  return t;
 }
 
 function setPannerPos(p, pos) {

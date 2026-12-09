@@ -1485,6 +1485,7 @@ export class Game {
     if (s.quality !== this.renderer.qualityName) this.renderer.setQuality(s.quality);
     this.audio.setVolumes({ master: this.state === 'paused' ? s.master * 0.5 : s.master, music: s.music, sfx: s.sfx });
     this.audio.tts = !!s.tts;
+    this.audio.voiceMode = s.voice || 'ki';
     if (!s.tts) this.audio.stopSpeech();
     this.ui.showFps?.(!!s.fps);
   }
