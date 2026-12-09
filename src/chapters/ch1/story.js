@@ -3,7 +3,7 @@
 export const CHAPTER = { no: 1, title: 'The Silent Station', next: 'Beneath the Surface' };
 
 export const SPEAKERS = {
-  HALE: { name: 'Hale · Meridian', cls: 'hale', pitch: 0.75, rate: 1.0 },
+  HALE: { name: 'Hale · Meridian', cls: 'hale', pitch: 0.75, rate: 1.0, voice: 'm' }, // eigene Männerstimme
   SERA: { name: 'Sera', cls: 'sera', pitch: 1.15, rate: 1.05 },
   SYS: { name: 'Anzug', cls: 'sys', pitch: 1, rate: 1.1 },
 };

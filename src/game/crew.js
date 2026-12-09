@@ -122,7 +122,9 @@ export class CrewModel {
       const sn = Math.sin(p), cs = Math.cos(p);
       let hip = -sn * 0.36 * mv, knee = (0.05 + Math.max(0, cs) * 0.6) * mv + 0.03;
       hip = lerp(hip, -1.52, b.sit); knee = lerp(knee, 1.5, b.sit);
-      hip = lerp(hip, -1.4, b.slump * (1 - b.sit)); knee = lerp(knee, 0.35, b.slump * (1 - b.sit));
+      // Zusammengesunken auf dem Boden sitzen: Oberschenkel fast waagerecht, Unterschenkel nur leicht abgesenkt,
+      // damit Füße und Waden auf dem Boden liegen statt darin zu stecken
+      hip = lerp(hip, -1.45, b.slump * (1 - b.sit)); knee = lerp(knee, 0.12, b.slump * (1 - b.sit));
       L.hip.rotation.x = hip; L.knee.rotation.x = knee;
     };
     legPose(this.legL, ph);
@@ -146,7 +148,7 @@ export class CrewModel {
     this.spine.rotation.z = Math.sin(ph) * 0.03 * mv;
     let hy = this.hipY + (Math.abs(Math.cos(ph)) - 0.6) * 0.04 * mv;
     hy = lerp(hy, 0.53, b.sit);
-    hy = lerp(hy, 0.2, b.slump * (1 - b.sit));
+    hy = lerp(hy, 0.17, b.slump * (1 - b.sit));
     this.hips.position.y = hy;
     this.neck.rotation.y = clamp(s.headYaw || 0, -1.0, 1.0);
     this.neck.rotation.x = clamp(s.headPitch || 0, -0.5, 0.6) + 0.5 * b.slump + 0.3 * b.stun;

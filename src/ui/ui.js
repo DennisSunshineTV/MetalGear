@@ -15,6 +15,32 @@ import { MAP_VIEW12 } from '../chapters/ch12/layout.js';
 import { installAccountUI } from './account.js';
 import { defaultSettings } from '../core/engine.js';
 import { helpState, puzzleTips } from '../game/help.js';
+import { tipPicture } from './solutions.js';
+
+/** Regler in den Einstellungen: Schlüssel, Name, min, max, Schritt. */
+const SLIDERS = [
+  ['sensitivity', 'Mausempfindlichkeit', 0.3, 2.5, 0.05],
+  ['fov', 'Sichtfeld', 60, 95, 1],
+  ['master', 'Gesamtlautstärke', 0, 1, 0.05],
+  ['music', 'Musik', 0, 1, 0.05],
+  ['sfx', 'Effekte', 0, 1, 0.05],
+  ['actions', 'Aktionen', 0, 1, 0.05],
+  ['ambient', 'Umgebungsgeräusche', 0, 1, 0.05],
+  ['voiceVol', 'Stimme', 0, 1, 0.05],
+  ['reverb', 'Hall', 0, 1, 0.05],
+];
+/** Erklärung zu jedem Regler (Knopf „i“). */
+const SLIDER_INFO = {
+  sensitivity: 'Wie schnell sich die Kamera mit der Maus dreht. Höher = schon kleine Mausbewegungen drehen weit.',
+  fov: 'Wie viel du von der Umgebung siehst (Blickwinkel in Grad). Höher = mehr Überblick am Rand, die Mitte wirkt kleiner.',
+  master: 'Lautstärke aller Geräusche des Spiels zusammen: Musik, Effekte, Aktionen, Umgebungsgeräusche und Hall. Im Pausenmenü wird es automatisch halb so laut. Die Stimme hat ihren eigenen Regler.',
+  music: 'Die Hintergrundmusik: Klangflächen und Akkorde, Sonar-Pings, der Puls bei Gefahr und kurze Klänge bei Entdeckungen, mitsamt dem Hall der Musik.',
+  sfx: 'Alle einzelnen Geräusche: Schritte und Landen, Türen, Schleusen, Lifte, Schalter, Tastenfelder und Terminals, Klicks in Rätseln, Gegenstände aufnehmen, Stromschläge, Explosion, Treffer, Herzschlag, Sauerstoffwarnung, Funkknacken und Anzugpiepen, Kreaturen (Driftlinge, Besatzung, Echos, Leviathan, Flüstern), Leuchtfackeln, Splittern, Tropfen sowie der Motor der Drohnen.',
+  actions: 'Geräusche deiner eigenen Ausrüstung: Taschenlampe an/aus (F), Lichtimpuls (Q), Scannen (R) und medizinisches Set (H).',
+  ambient: 'Dauergeräusche der Umgebung: Meeresrauschen, Brummen der Anlagen, Lüftung, Generator, Wasser, Alarmsirene, Rauschen und das Summen der Formation.',
+  voiceVol: 'Lautstärke der Sprachausgabe, wenn Funksprüche und Dialoge vorgelesen werden. Unabhängig von allen anderen Reglern, 0 % schaltet die Stimme ganz ab.',
+  reverb: 'Der Nachhall im ganzen Spiel, für Musik und Geräusche. 50 % ist der normale Hall, 0 % klingt ganz trocken, 100 % etwa dreimal so hallig. Höhlen klingen trotzdem immer halliger als Räume.',
+};
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (root, sel) => root.querySelector(sel);
@@ -940,14 +966,9 @@ export class UI {
     const wrap = this.modal('settings', `
       <div class="panel-head"><div><div class="panel-kicker">Optionen</div><div class="panel-title">Einstellungen</div></div><button class="btn-x">✕</button></div>
       <div class="set-grid">
-        <label>Mausempfindlichkeit<input type="range" min="0.3" max="2.5" step="0.05" data-k="sensitivity"><output></output></label>
-        <label>Sichtfeld<input type="range" min="60" max="95" step="1" data-k="fov"><output></output></label>
-        <label>Gesamtlautstärke<input type="range" min="0" max="1" step="0.05" data-k="master"><output></output></label>
-        <label>Musik<input type="range" min="0" max="1" step="0.05" data-k="music"><output></output></label>
-        <label>Effekte<input type="range" min="0" max="1" step="0.05" data-k="sfx"><output></output></label>
+${SLIDERS.map(([k, name, min, max, step]) => `<label>${name}<input type="range" min="${min}" max="${max}" step="${step}" data-k="${k}"><output></output><button class="set-i" type="button" data-i="${k}" title="Information">i</button></label>`).join('')}
         <div class="set-row">Grafikqualität<div class="seg" data-k="quality"><button data-v="niedrig">Niedrig</button><button data-v="mittel">Mittel</button><button data-v="hoch">Hoch</button></div></div>
         <div class="set-row">FPS-Anzeige<div class="seg seg-fps" data-k="fps"><button data-v="1">Einschalten</button><button data-v="0">Ausschalten</button></div></div>
-        <div class="set-row">Stimme<div><div class="seg seg-voice" data-k="voice"><button data-v="ki">KI</button><button data-v="w">Sprecherin</button><button data-v="m">Sprecher</button></div><div class="set-note voice-note"></div></div></div>
         <label class="tog"><input type="checkbox" data-k="invertY">Maus-Y umkehren</label>
         <label class="tog"><input type="checkbox" data-k="marker">Zielmarkierung anzeigen</label>
         <label class="tog"><input type="checkbox" data-k="headBob">Kamerabewegung beim Gehen</label>
@@ -955,21 +976,38 @@ export class UI {
       </div>
       <div class="panel-foot"><button class="btn set-reset" type="button">Standard-Einstellungen zurücksetzen</button><button class="btn back">Zurück</button></div>`, false);
     const fmt = (k, v) => (k === 'fov' ? v + '°' : k === 'sensitivity' ? (+v).toFixed(2) : Math.round(v * 100) + ' %');
-    const ranges = [...wrap.querySelectorAll('input[type=range]')], checks = [...wrap.querySelectorAll('input[type=checkbox]')];
-    const seg = $(wrap, '.seg[data-k=quality]'), segFps = $(wrap, '.seg-fps'), segVoice = $(wrap, '.seg-voice'), voiceNote = $(wrap, '.voice-note');
-    const voiceInfo = () => {
-      const a = g.audio, mode = s.voice || 'ki', v = a.voiceFor(mode);
-      if (!window.speechSynthesis) { voiceNote.textContent = 'Dieser Browser hat keine Sprachausgabe.'; return; }
-      if (!v) { voiceNote.textContent = 'Keine deutsche Stimme gefunden.'; return; }
-      const name = v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s*-\s*German.*$/i, '').replace(/\s*\(.*?\)/g, '');
-      voiceNote.textContent = mode === 'ki' ? `Bisherige Stimme · ${name}`
-        : a.voiceNatural(mode) ? `Natürliche Stimme · ${name}`
-        : `${name} · Für eine natürliche Stimme das Spiel in Microsoft Edge oder Chrome öffnen.`;
+    // „i“ neben jedem Regler öffnet rechts neben dem Fenster ein Infofenster: was der Regler steuert
+    const pop = document.createElement('div');
+    pop.className = 'set-pop hidden';
+    wrap.appendChild(pop);
+    let popKey = null;
+    const closePop = () => { pop.classList.add('hidden'); popKey = null; wrap.querySelectorAll('.set-i.on').forEach((x) => x.classList.remove('on')); };
+    const openPop = (b) => {
+      const k = b.dataset.i, name = SLIDERS.find((x) => x[0] === k)?.[1] || '';
+      if (popKey === k) { closePop(); return; }
+      closePop();
+      popKey = k; b.classList.add('on');
+      pop.innerHTML = `<div class="sp-h"><b>${name}</b><button class="sp-x" type="button" title="Schließen">✕</button></div><p>${SLIDER_INFO[k]}</p>`;
+      pop.querySelector('.sp-x').addEventListener('click', closePop);
+      pop.classList.remove('hidden');
+      // Rechts neben dem Einstellungsfenster, auf Höhe des Reglers; ist rechts kein Platz, links daneben, sonst unter dem Knopf
+      const pr = wrap.querySelector('.panel').getBoundingClientRect(), br = b.getBoundingClientRect();
+      const w = Math.min(320, window.innerWidth - 16);
+      pop.style.width = w + 'px';
+      let left = pr.right + 12, top = br.top - 12;
+      if (left + w > window.innerWidth - 8) left = pr.left - 12 - w;
+      if (left < 8) { left = Math.max(8, Math.min(window.innerWidth - w - 8, br.right - w)); top = br.bottom + 8; }
+      const h = pop.offsetHeight;
+      top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+      pop.style.left = left + 'px'; pop.style.top = top + 'px';
     };
-    g.audio.onVoices = () => { if (wrap.isConnected) voiceInfo(); };
+    wrap.querySelectorAll('.set-i').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openPop(b); }));
+    $(wrap, '.set-grid').addEventListener('scroll', closePop);
+    // Klick irgendwo anders schließt das Infofenster
+    wrap.addEventListener('click', (e) => { if (popKey && !pop.contains(e.target) && !e.target.closest('.set-i')) closePop(); });
+    const ranges = [...wrap.querySelectorAll('input[type=range]')], checks = [...wrap.querySelectorAll('input[type=checkbox]')];
+    const seg = $(wrap, '.seg[data-k=quality]'), segFps = $(wrap, '.seg-fps');
     const segSel = () => {
-      segVoice.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === (s.voice || 'ki')));
-      voiceInfo();
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === s.quality));
       segFps.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', (b.dataset.v === '1') === !!s.fps));
     };
@@ -982,6 +1020,9 @@ export class UI {
     ranges.forEach((inp) => {
       const k = inp.dataset.k, out = inp.nextElementSibling;
       inp.addEventListener('input', () => { s[k] = +inp.value; out.textContent = fmt(k, s[k]); g.applySettings(); });
+      // Hörprobe mit langem Nachklang, damit der Hall gleich zu hören ist
+      if (k === 'reverb') inp.addEventListener('change', () => g.audio.stinger?.('discovery'));
+      if (k === 'voiceVol') inp.addEventListener('change', () => { if (s.voiceVol <= 0) { g.audio.stopSpeech(); return; } g.audio.stopSpeech(); g.audio.speak('So laut spreche ich im Spiel.', { rate: 1 }, 'w', true); });
     });
     checks.forEach((inp) => {
       const k = inp.dataset.k;
@@ -989,12 +1030,6 @@ export class UI {
     });
     seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.quality = b.dataset.v; segSel(); g.applySettings(); }));
     segFps.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { s.fps = b.dataset.v === '1'; segSel(); g.applySettings(); }));
-    segVoice.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      s.voice = b.dataset.v; segSel(); g.applySettings();
-      // Hörprobe
-      g.audio.stopSpeech();
-      g.audio.speak('Hier spricht Sera. Nereid-9 liegt 186 Meter unter dem Meer, und das Signal hört nicht auf.', { rate: 1 }, s.voice, true);
-    }));
     $(wrap, '.set-reset').addEventListener('click', () => {
       Object.assign(s, defaultSettings());
       fill();
@@ -1100,12 +1135,20 @@ export class UI {
       e.stopPropagation();
       if (shown >= tips.length) return;
       const li = document.createElement('li');
-      li.textContent = tips[shown];
+      const tip = tips[shown];
+      if (typeof tip === 'string') li.textContent = tip;
+      else {
+        li.textContent = tip.text;
+        const pic = tip.pic ? tipPicture(tip.pic) : '';
+        if (pic) { const d = document.createElement('div'); d.className = 'pzt-pic'; d.innerHTML = pic; li.appendChild(d); }
+      }
       if (shown === tips.length - 1 && tips.length > 1) li.className = 'sol';
       list.appendChild(li);
       shown++;
       label();
       btn.blur();
+      // Der blaue Tipp-Kasten soll immer ganz zu sehen sein (bei Platzmangel scrollt das Fenster dorthin)
+      requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     });
     label();
     p.appendChild(box);

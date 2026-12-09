@@ -3,7 +3,7 @@
 export const CHAPTER = { no: 5, title: 'The Deep Caverns', next: 'Unknown Signal' };
 
 export const SPEAKERS = {
-  OHARA: { name: 'Dr. Naomi Ohara · Meeresbiologin', cls: 'npc', pitch: 1.25, rate: 0.92 },
+  OHARA: { name: 'Dr. Naomi Ohara · Meeresbiologin', cls: 'npc', pitch: 1.25, rate: 0.92, voice: 'w2' },
 };
 
 export const INTRO_CARDS = [

@@ -112,14 +112,17 @@ export const DEFAULT_SETTINGS = {
   invertY: false,
   fov: 70,
   master: 0.8,
-  music: 0.55,
-  sfx: 0.8,
+  music: 0.5,
+  sfx: 0.65,
+  actions: 0.8,
+  ambient: 0.5,
+  voiceVol: 0.5,
+  reverb: 0.5,
   quality: 'mittel',
   marker: true,
   tts: true,
   headBob: true,
   fps: false,
-  voice: 'ki',
 };
 /** Standardwerte für dieses Gerät (Touch-Geräte starten mit niedriger Grafikqualität). */
 export function defaultSettings() {

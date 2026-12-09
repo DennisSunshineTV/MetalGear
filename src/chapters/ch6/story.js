@@ -4,7 +4,7 @@ export const CHAPTER = { no: 6, title: 'Unknown Signal', next: 'The Experiment' 
 
 export const SPEAKERS = {
   ECHO: { name: 'Unbekanntes Signal', cls: 'echo', pitch: 0.9, rate: 0.88 },
-  EHALE: { name: 'Hale · Meridian (?)', cls: 'echo', pitch: 0.72, rate: 0.92 },
+  EHALE: { name: 'Hale · Meridian (?)', cls: 'echo', pitch: 0.72, rate: 0.92, voice: 'm' }, // Hales Stimme als Echo
 };
 
 export const INTRO_CARDS = [

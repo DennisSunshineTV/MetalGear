@@ -3,8 +3,8 @@
 export const CHAPTER = { no: 3, title: 'Lost Personnel', next: 'The Energy Core' };
 
 export const SPEAKERS = {
-  WREN: { name: 'Tomas Wren · Datentechniker', cls: 'npc', pitch: 0.95, rate: 1.05 },
-  OKAFOR: { name: 'Peter Okafor', cls: 'npc', pitch: 0.7, rate: 0.85 },
+  WREN: { name: 'Tomas Wren · Datentechniker', cls: 'npc', pitch: 0.95, rate: 1.05, voice: 'm2' },
+  OKAFOR: { name: 'Peter Okafor', cls: 'npc', pitch: 0.7, rate: 0.85, voice: 'm3' },
 };
 
 export const INTRO_CARDS = [

@@ -38,6 +38,9 @@ import { Accounts } from '../core/accounts.js';
 import { loadFile, writeFile, latest, meta, noteProgress, fileProgress } from './saves.js';
 import { helpState } from './help.js';
 
+/** Schadensursachen durch Kreaturen (im Schwierigkeitsgrad „Leicht“ um 20 % gemindert). */
+const MONSTER_CAUSES = new Set(['trance', 'driftling', 'echo', 'abbild']);
+
 const PULSE = 7.3;
 
 const ENV = {
@@ -660,7 +663,7 @@ export class Game {
     if (inp.pressed('KeyM')) { this.ui.openInventory('map'); return; }
     if (inp.pressed('KeyF')) {
       if (p.battery <= 1 && !p.flashlight) this.ui.notify('Akku leer.', 'warn');
-      else { p.flashlight = !p.flashlight; this.audio.play('click'); }
+      else { p.flashlight = !p.flashlight; this.audio.play('click', { bus: 'action' }); }
     }
     if (inp.pressed('KeyQ')) this.flashPulse();
     if (inp.pressed('KeyH')) this.useMedkit();
@@ -739,7 +742,7 @@ export class Game {
     }
     this.scanTarget = tgt;
     this.scanT = 1.1;
-    this.audio.play('scan');
+    this.audio.play('scan', { bus: 'action' });
   }
 
   scanTick(dt) {
@@ -752,7 +755,7 @@ export class Game {
     if (this.scanT <= 0) {
       this.scans.push(tgt.id);
       const info = story.SCANS[tgt.id];
-      this.audio.play('scan_done');
+      this.audio.play('scan_done', { bus: 'action' });
       this.ui.notify(`${info.name}: ${info.text}`, 'scan');
       this.scanTarget = null;
     }
@@ -766,7 +769,7 @@ export class Game {
     p.battery -= 35;
     this.flashCd = 1.2;
     this.flashV = 0.85;
-    this.audio.play('flash');
+    this.audio.play('flash', { bus: 'action' });
     this.flashAnchor.pos.copy(p.lampPos);
     this.flashAnchor.floor = p.floor;
     this.flashAnchor.intensity = 60;
@@ -782,7 +785,7 @@ export class Game {
     if (p.health >= 100) { this.ui.notify('Du bist unverletzt.'); return; }
     this.removeItem('medkit');
     p.health = Math.min(100, p.health + 50);
-    this.audio.play('pickup');
+    this.audio.play('pickup', { bus: 'action' });
     this.ui.notify('Medizinisches Set angewendet: +50 Vitalität.', 'item');
   }
 
@@ -790,6 +793,9 @@ export class Game {
   damage(amount, cause, dir) {
     const p = this.player;
     if (p.dead || this.state !== 'play' || this.inFinale || this.god) return;
+    // Leicht: Angriffe von Kreaturen (Besatzung in Trance, Driftlinge, Echos, Abbilder) richten 20 % weniger Schaden an.
+    // Mittel und Schwer: voller Schaden wie bisher.
+    if (this.easy && MONSTER_CAUSES.has(cause)) amount *= 0.8;
     p.health -= amount;
     this.lastDamage = this.time;
     this.damageFx = Math.min(1, this.damageFx + 0.7);
@@ -912,7 +918,7 @@ export class Game {
     if (this.cur.who === 'HALE') this.audio.play('radio_on');
     if (this.cur.who === 'SYS') this.audio.play('beep', { freq: 1500 });
     if (this.cur.who === 'ECHO' || this.cur.who === 'EHALE' || this.cur.who === 'MIRROR') this.audio.play('glitch', { vol: 0.35 });
-    this.audio.speak(this.cur.text, sp);
+    this.audio.speak(this.cur.text, sp, sp?.voice || undefined);
   }
 
   after(sec, fn) { this.timers.push({ t: sec, fn }); }
@@ -1483,9 +1489,10 @@ export class Game {
     const s = this.settings;
     if (!initial) saveSettings(s);
     if (s.quality !== this.renderer.qualityName) this.renderer.setQuality(s.quality);
-    this.audio.setVolumes({ master: this.state === 'paused' ? s.master * 0.5 : s.master, music: s.music, sfx: s.sfx });
+    this.audio.setVolumes({ master: this.state === 'paused' ? s.master * 0.5 : s.master, music: s.music, sfx: s.sfx, reverb: s.reverb ?? 0.5, actions: s.actions ?? 0.8, ambient: s.ambient ?? 0.8 });
     this.audio.tts = !!s.tts;
-    this.audio.voiceMode = s.voice || 'ki';
+    this.audio.voiceMode = 'w'; // feste Vorlesestimme: natürliche Sprecherin (in Chrome die Google-Stimme)
+    this.audio.voiceVol = s.voiceVol ?? 1;
     if (!s.tts) this.audio.stopSpeech();
     this.ui.showFps?.(!!s.fps);
   }

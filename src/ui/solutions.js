@@ -87,7 +87,7 @@ const KIND = { code: 'Code', puzzle: 'Rätsel', item: 'Gegenstand', step: 'Ablau
 
 /* ---------------------------------------------------------------- Lösungsbilder */
 const N = 1, E = 2, S = 4, W = 8;
-function tilesSvg(plan, color) {
+function tilesSvg(plan, color, noClicks = false) {
   const R = plan.sol.length, C = plan.sol[0].length, s = 40, pad = 26, w = C * s + pad * 2, hgt = R * s + 8;
   let o = `<svg class="so-svg" viewBox="0 0 ${w} ${hgt}" width="${w}" height="${hgt}">`;
   const cx = (x) => pad + x * s + s / 2, cy = (y) => 4 + y * s + s / 2;
@@ -102,7 +102,7 @@ function tilesSvg(plan, color) {
     if (m & S) o += `<line x1="${X}" y1="${Y}" x2="${X}" y2="${Y + L}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`;
     if (m & W) o += `<line x1="${X}" y1="${Y}" x2="${X - L}" y2="${Y}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`;
     const n = plan.clicks[y][x];
-    if (on && n) o += `<circle cx="${pad + x * s + s - 9}" cy="${4 + y * s + 9}" r="7.5" fill="#0b1418" stroke="#fff" stroke-width="1"/><text x="${pad + x * s + s - 9}" y="${4 + y * s + 12.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${n}</text>`;
+    if (on && n && !noClicks) o += `<circle cx="${pad + x * s + s - 9}" cy="${4 + y * s + 9}" r="7.5" fill="#0b1418" stroke="#fff" stroke-width="1"/><text x="${pad + x * s + s - 9}" y="${4 + y * s + 12.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${n}</text>`;
   }));
   return o + '</svg>';
 }
@@ -128,6 +128,14 @@ function valvesPic() {
 }
 const table = (head, rows) => `<table class="so-tab"><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>`;
 const chips = (list) => `<div class="so-chips">${list.map(([a, b, cls]) => `<span class="${cls || ''}"><small>${a}</small><b>${b}</b></span>`).join('')}</div>`;
+
+/** Lösungsbild für den letzten Rätseltipp im Schwierigkeitsgrad „Leicht“ (ohne Klickzahlen, die vom Start abhängen). */
+export function tipPicture(kind) {
+  if (kind === 'circuit') return tilesSvg(circuitPlan(), '#5ff7e8', true) + '<div class="so-cap">Links Hilfsgenerator · rechts Beleuchtung, Lastenlift, Kontrollraum</div>';
+  if (kind === 'signal') return signalSvg() + '<div class="so-cap">So liegen die drei Fragmente in der Lösung · gelb = Abstände</div>';
+  if (kind === 'heat') return tilesSvg(heatPlan(), '#ff9a4a', true) + '<div class="so-cap">Links Schlot · rechts Tauscher</div>';
+  return '';
+}
 
 const PICS = {
   circuit: () => tilesSvg(circuitPlan(), '#5ff7e8') + '<div class="so-cap">Links Hilfsgenerator · rechts Beleuchtung, Lastenlift, Kontrollraum · Zahl = Klicks</div>',

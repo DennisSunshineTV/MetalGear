@@ -3,9 +3,9 @@
 export const CHAPTER = { no: 7, title: 'The Experiment', next: 'No Return' };
 
 export const SPEAKERS = {
-  KELLER: { name: 'Dr. Konrad Keller · Konsortium', cls: 'npc', pitch: 0.8, rate: 0.96 },
+  KELLER: { name: 'Dr. Konrad Keller · Konsortium', cls: 'npc', pitch: 0.8, rate: 0.96, voice: 'm4' },
   MIRROR: { name: 'Sera (?)', cls: 'echo', pitch: 1.1, rate: 0.84 },
-  VARGA: { name: 'Dr. I. Varga · Leitstelle Bergen', cls: 'sys', pitch: 0.95, rate: 1.0 },
+  VARGA: { name: 'Dr. I. Varga · Leitstelle Bergen', cls: 'sys', pitch: 0.95, rate: 1.0, voice: 'w3' },
 };
 
 export const INTRO_CARDS = [

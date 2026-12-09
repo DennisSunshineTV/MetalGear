@@ -3,7 +3,7 @@
 export const CHAPTER = { no: 4, title: 'The Energy Core', next: 'The Deep Caverns' };
 
 export const SPEAKERS = {
-  ADEYEMI: { name: 'Yusuf Adeyemi · Chefingenieur', cls: 'npc', pitch: 0.78, rate: 0.95 },
+  ADEYEMI: { name: 'Yusuf Adeyemi · Chefingenieur', cls: 'npc', pitch: 0.78, rate: 0.95, voice: 'm3' },
 };
 
 export const INTRO_CARDS = [

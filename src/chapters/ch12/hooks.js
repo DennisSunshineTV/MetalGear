@@ -302,7 +302,7 @@ export function startFinale(g) {
   g.dialogue('finale12end');
   g.after(2, () => { g.audio.play('croon', { vol: 0.9 }); g.audio.signalPulse(1); });
   if (opt === 'awake') {
-    g.after(5, () => { g.player.flashlight = false; g.audio.play('click'); });
+    g.after(5, () => { g.player.flashlight = false; g.audio.play('click', { bus: 'action' }); });
     g.after(8, () => { g.audio.play('whale', { vol: 1 }); g.flashFx(0.3); });
   } else if (opt === 'contain') {
     g.after(9, () => g.audio.play('whale', { vol: 0.5 }));

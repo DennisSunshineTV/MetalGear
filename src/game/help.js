@@ -5,7 +5,7 @@
 export const DIFFICULTIES = {
   easy: {
     name: 'Leicht',
-    info: 'Für alle, die vor allem die Geschichte erleben wollen. Unter dem Ziel steht immer ein Tipp, was als Nächstes zu tun ist. Eine blaue Markierung zeigt den Weg zu Questgegenständen, Codes und Hinweisen. In jedem Rätsel kannst du Tipps aufdecken, bis hin zur Lösung.',
+    info: 'Für alle, die vor allem die Geschichte erleben wollen. Unter dem Ziel steht immer ein Tipp, was als Nächstes zu tun ist. Eine blaue Markierung zeigt den Weg zu Questgegenständen, Codes und Hinweisen. In jedem Rätsel kannst du Tipps aufdecken, bis hin zur Lösung. Kreaturen richten 20 % weniger Schaden an.',
   },
   normal: {
     name: 'Mittel',
@@ -23,6 +23,19 @@ const pick = (id) => ({ id, kind: 'Gegenstand' });
 const clue = (id) => ({ id, kind: 'Hinweis' });
 const at = (x, z, floor, kind = 'Hinweis') => ({ x, z, floor, kind });
 const ent = (id, type, kind) => ({ id, type, kind });
+
+/** Kapitel 3: Zahl der gefundenen Besatzungsmitglieder und das nächste noch nicht gefundene. */
+function crew3(c) {
+  const p = c.g.player, ids = ['okafor', 'larsen', 'mbeki', 'brandt', 'castell'];
+  const list = (c.g.crew || []).filter((e) => ids.includes(e.id) && !e.spec?.wren);
+  let next = null, bd = Infinity, n = 0;
+  for (const e of list) {
+    if (c.f['found_' + e.id]) { n++; continue; }
+    const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+    if (d < bd) { bd = d; next = e; }
+  }
+  return { n, next };
+}
 
 /**
  * Regeln je Kapitel, in Spielreihenfolge: Die erste zutreffende Regel liefert Tipp und (optional) blaues Ziel.
@@ -45,7 +58,8 @@ const RULES = {
     [(c) => c.frags < 3 && !c.f.door_energy && !c.has('repairtool'), 'Die Tür zur Energieanlage klemmt. Das Reparaturwerkzeug liegt in der Werkzeugausgabe.', item('repairtool', 0)],
     [(c) => c.frags < 3 && !c.f.door_energy, 'Repariere die klemmende Tür zur Energieanlage mit dem Werkzeug (E).', at(118.9, 75.5, 0, 'Tür')],
     [(c) => c.frags < 3 && !c.f.auxPower && !c.read('checklist'), 'Die Checkliste im Generatorraum nennt die Reihenfolge der Schalter für den Hilfsgenerator.', clue('checklist')],
-    [(c) => c.frags < 3 && !c.f.auxPower, 'Leg die Generatorschalter in der Reihenfolge der Checkliste um.', at(127.6, 81.2, 0, 'Schalter')],
+    [(c) => c.frags < 3 && !c.f.auxPower, (c) => ['Erster Schalter: Kühlmittelpumpe K2 umlegen (E).', 'Zweiter Schalter: Leistungsschalter schließen (E).', 'Dritter Schalter: Generator anfahren (E).'][Math.min(2, c.g.genSeq?.length || 0)],
+      (c) => [at(127.6, 81.2, 0, 'Schalter 1'), at(131.2, 81.2, 0, 'Schalter 2'), at(139, 78.9, 0, 'Schalter 3')][Math.min(2, c.g.genSeq?.length || 0)]],
     [(c) => c.frags < 3 && !c.f.frag2, 'Lies Fragment 02 an der Leitstand-Konsole der Energieanlage.', at(124, 57.9, 0, 'Terminal')],
     [(c) => c.frags < 3 && !c.f.mainPower, 'Pumpenhalle: Im Verteilerkasten die Leitungen drehen, bis alle drei Verbraucher Strom haben. Das Wasser dort leitet Hochspannung.', at(142, 95.5, 0, 'Rätsel')],
     // Fragment 03: Bohrposten T
@@ -74,7 +88,11 @@ const RULES = {
     [(c) => !c.f.dec_wren && !c.f.habPowerSet && !c.f.habBattery && !c.has('battery') && !c.f.picked_battery, 'Im Technikschacht den Notstrom verteilen. Die Ersatzbatterie aus dem Kühlraum bringt 3 kW mehr.', pick('battery')],
     [(c) => !c.f.dec_wren && !c.f.habPowerSet, 'Notstrom: Beleuchtung aus, Krankenstation und Türen an. Mit der Ersatzbatterie reicht es zusätzlich für den Funkraum.', at(82, 106.9, 3, 'Rätsel')],
     [(c) => !c.f.dec_wren && c.has('battery') && !c.f.habBattery, 'Setz die Ersatzbatterie in der Notstromverteilung im Technikschacht ein.', at(82, 106.9, 3, 'Verteiler')],
-    [(c) => !c.f.dec_wren, 'Der Tracker (rechts) zeigt die Besatzung. Licht und Lärm locken sie an, ein Lichtimpuls (Q) lässt sie erstarren. Danach Krankenstation, Kabine Wren und Funkraum.'],
+    // Besatzung: Blau führt nacheinander zum nächsten noch nicht gefundenen Mitglied, ab drei Proben zur Krankenstation
+    [(c) => !c.f.dec_wren && c.f.habMed && !c.f.dec_crew && crew3(c).n >= 3, 'Drei Blutproben reichen: In der Krankenstation die Proben am Analysegerät auswerten und über die Behandlung entscheiden.', at(93, 83.5, 3, 'Krankenstation')],
+    [(c) => !c.f.dec_wren && !!crew3(c).next, (c) => `Besatzung aufspüren (${crew3(c).n} / 5): Blau zeigt auf das nächste Mitglied. Leise nähern und mit E die Vitalwerte prüfen (Blutprobe). Licht und Lärm locken sie an, ein Lichtimpuls (Q) lässt sie erstarren.`,
+      (c) => { const e = crew3(c).next; return at(e.pos.x, e.pos.z, e.floor ?? 3, 'Besatzung'); }],
+    [(c) => !c.f.dec_wren, 'Danach Krankenstation, Kabine Wren und Funkraum. Blau zeigt dir, wohin.'],
   ],
   4: [
     [(c) => !c.f.coreShaftOpen && !c.f.trig_ringSeen, 'Folge der Besatzung in Sektor C zur Energieanlage und halte Abstand.'],
@@ -207,10 +225,13 @@ export function helpState(g) {
     read: (id) => !!f['read_note_' + id] || !!g.isRead?.('note_' + id),
     frags: ch === 1 ? g.mission.m1?.fragments?.() ?? 3 : 3,
   };
-  for (const [when, tip, to] of rules) {
+  for (const [when, tipR, toR] of rules) {
     let ok = false;
     try { ok = when(c); } catch (e) { ok = false; }
     if (!ok) continue;
+    // Tipp und Ziel dürfen vom Spielstand abhängen (z. B. nächster Schalter einer Reihenfolge)
+    const tip = typeof tipR === 'function' ? tipR(c) : tipR;
+    const to = typeof toR === 'function' ? toR(c) : toR;
     const pos = resolve(g, to);
     // Ohne eigenes Ziel (oder wenn es schon erledigt ist) zeigt Blau auf das aktuelle Missionsziel,
     // damit die Hilfe nie verschwindet.
@@ -224,9 +245,9 @@ export function helpState(g) {
 
 /** Gestufte Tipps für die Rätsel (letzter Eintrag = Lösung, wo sie feststeht). */
 export const PUZZLE_TIPS = {
-  circuit: ['Fang beim Hilfsgenerator links an und folge der Leitung Stück für Stück.', 'Dreh jedes Stück so, dass seine Enden an die Nachbarn anschließen. Ecken führen die Leitung um die Kurve.', 'Alle drei Verbraucher rechts brauchen eine durchgehende Leitung vom Generator.'],
-  signal: ['Die Abstände zwischen den Impulsen folgen den Primzahlen: 2, 3, 5, 7, 11, 13 …', 'Schieb die Fragmente so, dass die Lücken an den Übergängen genau diese Reihe fortsetzen.'],
-  ballast: ['Ziel: Alle drei Tanks stehen auf 5.', 'Pumpe immer vom vollsten in den leersten Tank.', 'Verrannt? R setzt die Ventile zurück.'],
+  circuit: ['Fang beim Hilfsgenerator links an und folge der Leitung Stück für Stück.', 'Dreh jedes Stück so, dass seine Enden an die Nachbarn anschließen. Ecken führen die Leitung um die Kurve.', 'Alle drei Verbraucher rechts brauchen eine durchgehende Leitung vom Generator.', { text: 'Lösung: So müssen alle Leitungsstücke liegen. Dreh jedes Stück, bis es aussieht wie im Bild.', pic: 'circuit' }],
+  signal: ['Die Abstände zwischen den Impulsen folgen den Primzahlen: 2, 3, 5, 7, 11, 13 …', 'Schieb die Fragmente so, dass die Lücken an den Übergängen genau diese Reihe fortsetzen.', { text: 'Lösung: Fragment 1 bleibt, wo es ist. Fragment 2 achtmal nach links (◀), Fragment 3 dreiundzwanzigmal nach rechts (▶).', pic: 'signal' }],
+  ballast: ['Ziel: Alle drei Tanks stehen auf 5.', 'Pumpe immer vom vollsten in den leersten Tank.', 'Verrannt? R setzt die Ventile zurück.', 'Lösung: Erst R drücken (Ventile zurücksetzen, Tanks 6 · 4 · 3).\nDann der Reihe nach Ventil A ▶, A ▶, B ▶, B ▶, B ▶, C ▶.\nDanach stehen alle drei Tanks auf 5.'],
   power: ['Die Lüftung bleibt immer an (3 kW). Ohne Ersatzbatterie bleiben 5 kW übrig.', 'Die Beleuchtung (4 kW) brauchst du nicht: ausschalten.', 'Ohne Batterie: Krankenstation + Türen, später Funkraum + Türen. Mit der Ersatzbatterie (11 kW) laufen alle drei zusammen.'],
   radio: ['Dreh eine Antenne nach der anderen, bis ihr Empfangsbalken am höchsten steht.', 'Wo sich die drei Peilstrahlen kreuzen, liegt der Sender: im Rettungskapsel-Hangar.', 'Lösung: Antenne A auf 255°, B auf 265°, C auf 165°.'],
   rods: ['Ein Stab bremst seinen eigenen Sektor um 2 und jeden Nachbarn um 1.', 'Lösung: A 3 · B 2 · C 1 · D 2 · E 4.'],
@@ -234,7 +255,7 @@ export const PUZZLE_TIPS = {
   spectrum: ['Dreh einen Regler nach dem anderen, bis die Kurve am glattesten wird.', 'Lösung: Mittenfrequenz 6 · Bandbreite 2 · Trägerphase 3.'],
   nutrient: ['Eine Pumpe läuft, bis die Quelle leer oder das Ziel voll ist. Die Behälter fassen 8, 5 und 3.', 'Lösung: 1→2, 2→3, 3→1, 2→3, 1→2, 2→3, 3→1.'],
   valves: ['Jedes Handrad schaltet sein Ventil und die direkten Nachbarn oben, unten, links und rechts um.', 'Lösung: Handräder 2, 4 und 9.'],
-  heat: ['Folge dem orangen Wasser vom Schlot links.', 'Dreh immer die Kupplung, an der das Orange endet, bis es ins nächste Stück fließt.', 'Rechtsklick dreht eine Kupplung zurück.'],
+  heat: ['Folge dem orangen Wasser vom Schlot links.', 'Dreh immer die Kupplung, an der das Orange endet, bis es ins nächste Stück fließt.', 'Rechtsklick dreht eine Kupplung zurück.', { text: 'Lösung: So müssen alle Kupplungen liegen. Dreh jede, bis sie aussieht wie im Bild.', pic: 'heat' }],
   rings: ['Jeder Druckpunkt dreht zwei Ringe um ein Achtel. Rechtsklick dreht zurück.', 'Lösung: Druckpunkt I dreimal, Druckpunkt III zweimal.'],
   cipher: ['● heißt: richtiger Ton an der richtigen Stelle. ○ heißt: richtiger Ton an einer anderen Stelle.', 'Die vier Töne stammen aus Hannes Lied.', 'Lösung: A C D A.'],
 };

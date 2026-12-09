@@ -3,7 +3,7 @@
 export const CHAPTER = { no: 9, title: 'Below Zero', next: 'The Origin' };
 
 export const SPEAKERS = {
-  HANNE: { name: 'Dr. Hanne Voss · Aufnahme 2029', cls: 'npc', pitch: 1.05, rate: 0.94 },
+  HANNE: { name: 'Dr. Hanne Voss · Aufnahme 2029', cls: 'npc', pitch: 1.05, rate: 0.94, voice: 'w4' },
 };
 
 export const INTRO_CARDS = [

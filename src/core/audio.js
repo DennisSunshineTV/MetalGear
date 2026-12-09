@@ -6,7 +6,7 @@ const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // MIDI -> Hz
 export class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.vol = { master: 0.8, music: 0.55, sfx: 0.9 };
+    this.vol = { master: 0.8, music: 0.55, sfx: 0.9, reverb: 0.5, actions: 0.8, ambient: 0.8 };
     this.mood = 'none';
     this.wantMood = 'menu';
     this.danger = 0;
@@ -15,7 +15,9 @@ export class AudioEngine {
     this.eventTimer = 4;
     this.tts = false;
     this.voices = [];
-    this.voiceMode = 'ki';
+    this.voiceMode = 'w';
+    this.voiceVol = 1;
+    this.voicePick = {}; // gewählte Browserstimme je Modus (Name)
   }
 
   /* ------------------------------------------------------------ Aufbau */
@@ -44,6 +46,12 @@ export class AudioEngine {
     this.sfxBus.connect(this.muffle);
     this.ambBus = ctx.createGain();
     this.ambBus.connect(this.muffle);
+    // Eigener Kanal für Aktionen der Spielerin: Lampe, Lichtimpuls, Scan, Med-Set (Regler „Aktionen“)
+    this.actionBus = ctx.createGain();
+    this.actionBus.connect(this.muffle);
+    // Dauergeräusche der Umgebung (Alarm, Generator, Wasser …) über den Regler „Umgebungsgeräusche“
+    this.ambLoopBus = ctx.createGain();
+    this.ambLoopBus.connect(this.muffle);
     this.musicBus = ctx.createGain();
     this.musicBus.connect(this.master);
     this.reverb = ctx.createConvolver();
@@ -51,10 +59,16 @@ export class AudioEngine {
     this.revOut = ctx.createGain();
     this.revOut.gain.value = 0.55;
     this.reverb.connect(this.revOut);
-    this.revOut.connect(this.muffle);
+    // Eigene Stufe für den Regler „Hall“: revOut wird je nach Umgebung (Höhle, drinnen, draußen) laufend nachgestellt
+    this.revUser = ctx.createGain();
+    this.revOut.connect(this.revUser);
+    this.revUser.connect(this.muffle);
     this.musicRev = ctx.createGain();
     this.musicRev.gain.value = 0.5;
-    this.musicRev.connect(this.reverb);
+    // Der Hall der Musik hängt am Musikregler (vorher ging er an ihm vorbei, dadurch änderte der Regler kaum etwas)
+    this.musicRevVol = ctx.createGain();
+    this.musicRev.connect(this.musicRevVol);
+    this.musicRevVol.connect(this.reverb);
     // Ein gemeinsames Echo für alle Sonar-Pings. Früher bekam jeder Ping eine eigene Rückkopplungsschleife,
     // die nie abgebaut wurde: der Audio-Thread rechnete mit jeder Minute mehr und kratzte unter Last.
     this.echo = ctx.createDelay(1);
@@ -132,8 +146,14 @@ export class AudioEngine {
     const t = this.t;
     this.master.gain.setTargetAtTime(this.vol.master, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.vol.sfx * 0.9, t, 0.05);
-    this.ambBus.gain.setTargetAtTime(this.vol.sfx * 0.7, t, 0.05);
+    this.ambBus.gain.setTargetAtTime((this.vol.ambient ?? 0.8) * 0.7, t, 0.05);
+    this.ambLoopBus.gain.setTargetAtTime((this.vol.ambient ?? 0.8) * 0.9, t, 0.05);
+    this.actionBus.gain.setTargetAtTime((this.vol.actions ?? 0.8) * 0.9, t, 0.05);
     this.musicBus.gain.setTargetAtTime(this.vol.music * 0.42, t, 0.05);
+    // Beim Standardwert (55 %) klingt der Hall wie bisher
+    this.musicRevVol.gain.setTargetAtTime(this.vol.music / 0.55, t, 0.05);
+    // Regler „Hall“: 50 % = bisheriger Hall, 0 % = ganz trocken, 100 % = rund dreimal so viel
+    this.revUser.gain.setTargetAtTime(Math.pow((this.vol.reverb ?? 0.5) / 0.5, 1.6), t, 0.05);
   }
   setVolumes(v) { Object.assign(this.vol, v); this.applyVolumes(); }
 
@@ -155,7 +175,7 @@ export class AudioEngine {
       g._p = p;
       node = p;
     }
-    node.connect(bus || this.sfxBus);
+    node.connect(bus || this.curBus || this.sfxBus);
     if (rev > 0) {
       const s = ctx.createGain();
       s.gain.value = rev;
@@ -217,7 +237,10 @@ export class AudioEngine {
     const t = this.t + (o.delay || 0), pos = o.pos || null, v = o.vol ?? 1;
     const fn = SFX[name];
     if (fn) {
+      // o.bus === 'action': der Klang läuft über den Regler „Aktionen“ statt über „Effekte“
+      this.curBus = o.bus === 'action' ? this.actionBus : null;
       try { fn(this, t, pos, v, o); } catch (e) { /* Audio darf das Spiel nie anhalten */ }
+      this.curBus = null;
     }
   }
 
@@ -230,7 +253,8 @@ export class AudioEngine {
     if (!this.ctx) return null;
     const make = LOOPS[name];
     if (!make) return null;
-    const out = this.chain(pos, 0, name === 'alarm' ? 0.1 : 0.25);
+    // Der Motor der Drohne gehört zu „Effekte“, alle anderen Schleifen sind Umgebungsgeräusche
+    const out = this.chain(pos, 0, name === 'alarm' ? 0.1 : 0.25, name === 'drone' ? null : this.ambLoopBus);
     const stopFns = make(this, out);
     const h = {
       out, pos, target: vol,
@@ -462,34 +486,55 @@ export class AudioEngine {
   voiceFor(mode = this.voiceMode) {
     const vs = this.voices;
     if (!vs.length) return null;
-    if (mode !== 'w' && mode !== 'm') return vs[0];
-    let best = null, bs = -Infinity;
-    for (const v of vs) {
+    if (mode === 'pc') {
+      // Computerstimme: bewusst eine klassische, nicht-neuronale Systemstimme (klingt nach Maschine)
+      const plain = vs.filter((v) => !/natural|neural|online|premium|enhanced|google|multilingual/i.test(v.name));
+      return plain.find((v) => voiceGender(v.name) === 'm') || plain[0] || vs[0];
+    }
+    // Modus w / m = Erzählerstimme; w2, w3 … / m2, m3 … = weitere Stimmen desselben Geschlechts für andere Figuren
+    const mm = /^([wm])(\d*)$/.exec(mode || '');
+    if (!mm) return vs[0];
+    const sex = mm[1], idx = Math.max(1, +mm[2] || 1);
+    const picked = idx === 1 && this.voicePick[sex] && vs.find((v) => v.name === this.voicePick[sex]);
+    if (picked) return picked;
+    const ranked = this.rankVoices(sex);
+    if (idx === 1) return ranked[0] || null;
+    // Weitere natürliche Stimmen dieses Geschlechts der Reihe nach; gibt es zu wenige, wiederholt sich die Reihe
+    // (lieber dieselbe natürliche Stimme als eine blecherne Systemstimme)
+    const nat = ranked.filter((v) => voiceGender(v.name) === sex && /natural|neural|online|premium|enhanced|google/i.test(v.name));
+    return nat.length ? nat[(idx - 1) % nat.length] : ranked[0] || null;
+  }
+  /** Alle deutschen Stimmen, die beste für den Modus zuerst. */
+  rankVoices(mode) {
+    const out = [];
+    for (const v of this.voices) {
       const g = voiceGender(v.name);
       let s = 0;
       if (/natural|neural|online|premium|enhanced/i.test(v.name)) s += 100; // neuronale Stimmen klingen menschlich
       if (/google/i.test(v.name)) s += 40;
       if (g === mode) s += 60; else if (g) s -= 80;
       if (/^de[-_]DE/i.test(v.lang)) s += 10;
-      if (/multilingual/i.test(v.name)) s -= 5;
-      if (v === vs[0] && vs.length > 1) s -= 30; // möglichst nicht dieselbe wie „KI“
-      if (s > bs) { bs = s; best = v; }
+      // Die neuen mehrsprachigen Edge-Stimmen (Seraphina, Florian) betonen am natürlichsten
+      if (/multilingual/i.test(v.name) && /natural|online/i.test(v.name)) s += 25;
+      if (/seraphina|florian/i.test(v.name)) s += 10;
+      if (v === this.voices[0] && this.voices.length > 1) s -= 30; // möglichst nicht dieselbe wie „KI“
+      out.push([s, v]);
     }
-    return best;
+    return out.sort((a, b) => b[0] - a[0]).map((x) => x[1]);
   }
   /** Ist für den Modus eine natürlich klingende (neuronale) Stimme da? */
   voiceNatural(mode) { const v = this.voiceFor(mode); return !!v && /natural|neural|online|premium|enhanced|google/i.test(v.name); }
 
   speak(text, sp, mode = this.voiceMode, force = false) {
-    if ((!this.tts && !force) || !window.speechSynthesis) return;
+    if ((!this.tts && !force) || !window.speechSynthesis || this.voiceVol <= 0) return;
     try {
-      const human = mode === 'w' || mode === 'm';
+      const human = /^[wm]\d*$/.test(mode || '');
       const voice = this.voiceFor(mode);
-      const clean = speechText(text);
-      // Lange Texte satzweise sprechen (Chrome bricht lange Äußerungen sonst nach ~15 s ab)
-      const parts = human ? clean.match(/[^.!?]+[.!?]*\s*/g) || [clean] : [clean];
-      const chunks = [];
-      for (const p of parts) { if (chunks.length && (chunks[chunks.length - 1] + p).length < 180) chunks[chunks.length - 1] += p; else chunks.push(p); }
+      const clean = speechText(text, human && this.voiceNatural(mode), !human);
+      // Am Stück sprechen, damit Satzmelodie und Übergänge natürlich bleiben. Nur Googles Stimmen brechen
+      // lange Äußerungen nach ~15 s ab: dort in große Abschnitte an Satzenden teilen.
+      const chunks = [clean];
+      if (/google/i.test(voice?.name || '')) this.keepSpeaking();
       for (const t of chunks) {
         if (!t.trim()) continue;
         const u = new SpeechSynthesisUtterance(t.trim());
@@ -498,16 +543,34 @@ export class AudioEngine {
         if (human) {
           // Natürliche Stimmen nicht verbiegen: Tonhöhe bleibt, Tempo nur leicht nach Figur
           const gNat = this.voiceNatural(mode);
-          u.pitch = gNat ? 1 : (mode === 'm' && voiceGender(voice?.name) !== 'm' ? 0.82 : 1);
-          u.rate = Math.min(1.06, Math.max(0.9, sp?.rate ?? 1));
+          u.pitch = gNat ? 1 : (mode[0] === 'm' && voiceGender(voice?.name) !== 'm' ? 0.82 : 1);
+          // Muss sich eine Figur die Stimme mit der Hauptstimme teilen (z. B. Chrome: nur eine Stimme je Geschlecht),
+          // klingt sie durch eine leicht andere Tonlage trotzdem unterscheidbar
+          const idx = +(mode.slice(1) || 1);
+          if (idx > 1 && voice && voice === this.voiceFor(mode[0])) u.pitch *= [1, 0.9, 1.1, 0.95, 1.05][idx - 1] || 1;
+          // Neuronale Stimmen klingen bei ihrem eigenen Tempo am menschlichsten; nur ganz leicht nach Figur
+          // Klassische Systemstimmen (z. B. „Stefan“) wirken bei Tempo 1 schleppend und abgehackt: etwas zügiger
+          // gesprochen klingen sie deutlich flüssiger. Die Figur färbt das Tempo nur leicht.
+          u.rate = gNat ? 1 + ((sp?.rate ?? 1) - 1) * 0.25 : Math.min(1.16, Math.max(1.02, 1.1 + ((sp?.rate ?? 1) - 1) * 0.3));
         } else {
           u.pitch = sp?.pitch ?? 1;
           u.rate = sp?.rate ?? 1;
         }
-        u.volume = Math.min(1, this.vol.master * 1.1);
+        // Lautstärke der Stimme kommt NUR vom Regler „Stimme“ (nicht von Effekten oder Gesamtlautstärke)
+        u.volume = Math.max(0, Math.min(1, this.voiceVol));
         window.speechSynthesis.speak(u);
       }
     } catch (e) { /* kein TTS */ }
+  }
+  /** Chrome beendet Google-Stimmen nach ~15 s mitten im Satz: ein kurzer pause/resume-Takt verhindert das,
+   *  ohne den Text in Stücke zu teilen (Stücke klingen abgehackt). */
+  keepSpeaking() {
+    if (this.speakKeep) return;
+    this.speakKeep = setInterval(() => {
+      const ss = window.speechSynthesis;
+      if (!ss.speaking) { clearInterval(this.speakKeep); this.speakKeep = null; return; }
+      if (!ss.paused) { ss.pause(); ss.resume(); }
+    }, 9000);
   }
   stopSpeech() { try { window.speechSynthesis?.cancel(); } catch (e) { /* egal */ } }
 }
@@ -525,8 +588,11 @@ export function voiceGender(name = '') {
 
 /** Bereitet Spieltext zum Vorlesen auf: Abkürzungen, Einheiten, Zeichen und Großschrift so, wie ein Mensch sie spricht. */
 const ACRONYMS = new Set(['KI', 'DNA', 'RNA', 'CO2', 'SOS', 'ID', 'OK', 'UV', 'LED', 'GPS', 'EKG', 'NX', 'SD', 'PIN']);
-export function speechText(text) {
+export function speechText(text, natural = false, plain = false) {
   let t = String(text).replace(/\[[^\]]+\]/g, ' ');
+  // Klassische Systemstimmen sprechen „Not…“ kurz („Nott“): als „Noht“ schreiben, damit es lang klingt
+  // (Notversorgung, Notstrom, Notfall …; nicht Notiz, notieren, Noten)
+  if (plain) t = t.replace(/\b([Nn])ot(?!i|e\b|en\b|ar\b|ation)(?=[a-zäöüß]|\b)/g, '$1oht');
   const W = [
     [/\bz\.\s?B\./g, 'zum Beispiel'], [/\bd\.\s?h\./g, 'das heißt'], [/\bu\.\s?a\./g, 'unter anderem'], [/\bo\.\s?ä\./g, 'oder ähnlich'],
     [/\busw\./g, 'und so weiter'], [/\bbzw\./g, 'beziehungsweise'], [/\bca\./g, 'circa'], [/\bggf\./g, 'gegebenenfalls'],
@@ -545,10 +611,18 @@ export function speechText(text) {
     .replace(/(\d)\s?s\b(?!\w)/g, '$1 Sekunden').replace(/(\d)\s?Hz\b/g, '$1 Hertz').replace(/(\d)\s?mSv\b/g, '$1 Millisievert')
     .replace(/(\d),(\d)/g, '$1 Komma $2')
     .replace(/(\d)\s?×\s?(\d)/g, '$1 mal $2').replace(/\s?→\s?/g, ' nach ').replace(/·/g, ',').replace(/&/g, ' und ')
-    .replace(/…|\.\.\./g, ', ').replace(/\s[—–-]\s/g, ', ').replace(/[„“”"«»‚‘’*_#]/g, '')
+    // Neuronale Stimmen machen aus „…“ und Gedankenstrichen selbst eine natürliche Sprechpause
+    .replace(/\.\.\./g, '…').replace(natural ? /(?!)/g : /…/g, ', ').replace(natural ? /\s-\s/g : /\s[—–-]\s/g, natural ? ' – ' : ', ').replace(/[„“”"«»‚‘’*_#]/g, '')
     // GROSSGESCHRIEBENE Wörter wie Namen lesen, nicht buchstabieren (NEREID → Nereid); echte Abkürzungen bleiben
     .replace(/\b([A-ZÄÖÜ]{2})([A-ZÄÖÜß]{2,})\b/g, (w, a, b) => (ACRONYMS.has(w) ? w : a[0] + (a[1] + b).toLowerCase()))
-    .replace(/\n+/g, '. ').replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/([,.]){2,}/g, '$1').trim();
+    .replace(/([.!?:,;])\s*\n+/g, '$1 ').replace(/\n+/g, '. ').replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/([,.]){2,}/g, '$1').trim();
+  // Kein Einstieg mit Pause („… Gut.“ → „Gut.“), abgebrochene Sätze („du musst—“) enden normal
+  t = t.replace(/^[\s,.…–—-]+/, '').replace(/\s*[—–]+\s*$/, '.').replace(/(\w)[—–]+(?=\s|$)/g, '$1,');
+  if (!natural) {
+    // Ältere Systemstimmen setzen nach jedem Punkt eine lange Pause: ganz kurze Sätze („Gut. Weiter.“) mit dem
+    // folgenden verbinden, damit es nicht abgehackt klingt
+    t = t.replace(/(^|[.!?]\s)([A-Za-zÄÖÜäöüß-]+(?:\s[A-Za-zÄÖÜäöüß-]+)?)\.\s(?=\S)/g, (w, pre, words) => `${pre}${words}, `);
+  }
   return t;
 }
 

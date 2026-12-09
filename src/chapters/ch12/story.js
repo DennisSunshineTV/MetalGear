@@ -3,10 +3,10 @@
 export const CHAPTER = { no: 12, title: 'Abyssal', next: null };
 
 export const SPEAKERS = {
-  HANNE12: { name: 'Hanne Voss', cls: 'echo', pitch: 1.08, rate: 0.9 },
+  HANNE12: { name: 'Hanne Voss', cls: 'echo', pitch: 1.08, rate: 0.9, voice: 'w4' },
   KIND: { name: 'Sera · sieben Jahre', cls: 'echo', pitch: 1.6, rate: 1.05 },
-  ILONA: { name: 'Ilona Varga · Halcyon 2029', cls: 'echo', pitch: 0.98, rate: 1.0 },
-  HALVORSEN: { name: 'Halvorsen · Nereid-9', cls: 'echo', pitch: 0.82, rate: 0.95 },
+  ILONA: { name: 'Ilona Varga · Halcyon 2029', cls: 'echo', pitch: 0.98, rate: 1.0, voice: 'w3' },
+  HALVORSEN: { name: 'Halvorsen · Nereid-9', cls: 'echo', pitch: 0.82, rate: 0.95, voice: 'm2' },
 };
 
 export const INTRO_CARDS = [

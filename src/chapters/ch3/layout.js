@@ -174,7 +174,8 @@ export function populate3(c, specs) {
   P.bed(c, 124.9, 85.6, 0);
   P.desk(c, 121.6, 84.6, 0, { w: 1.6, monitor: false, mat: M.wood });
   note('wrenDiary', 121.4, 0.79, 84.8, 0, { label: 'Tagebuch lesen', paper: true });
-  note('milaPhoto', 120.06, 1.6, 88.5, H2, { label: 'Foto ansehen', paper: true });
+  // An der Westwand neben der Tür (die Tür liegt bei z 88–90, dort würde das Foto bei offener Tür schweben)
+  note('milaPhoto', 120.06, 1.6, 91.0, H2, { label: 'Foto ansehen', paper: true });
   P.whiteboard(c, 123, 1.9, 91.94, PI, ['3 · 4 · 1 · 2 · 8', 'damit es da unten nicht so dunkel ist']);
   P.locker(c, 125.65, 90.4, -H2, { n: 1 });
   P.chair(c, 121.6, 85.8, PI);

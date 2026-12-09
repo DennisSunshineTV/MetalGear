@@ -3,7 +3,7 @@
 export const CHAPTER = { no: 2, title: 'Beneath the Surface', next: 'Lost Personnel' };
 
 export const SPEAKERS = {
-  NEREID: { name: 'NEREID · Stationssystem', cls: 'sys', pitch: 0.85, rate: 0.95 },
+  NEREID: { name: 'NEREID · Stationssystem', cls: 'sys', pitch: 0.7, rate: 0.92, voice: 'pc' }, // Computerstimme
 };
 
 export const INTRO_CARDS = [

@@ -209,7 +209,7 @@ export function decide(g, key, opt) {
       });
     }
     if (opt === 'awake') {
-      g.after(1.5, () => { g.player.flashlight = false; g.audio.play('click'); });
+      g.after(1.5, () => { g.player.flashlight = false; g.audio.play('click', { bus: 'action' }); });
       g.audio.play('whale', { vol: 1.1, delay: 4 });
       g.audio.signalPulse(1);
     }
