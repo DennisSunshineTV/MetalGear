@@ -22,6 +22,7 @@ const item = (it, floor) => ({ item: it, floor, kind: 'Gegenstand' });
 const pick = (id) => ({ id, kind: 'Gegenstand' });
 const clue = (id) => ({ id, kind: 'Hinweis' });
 const at = (x, z, floor, kind = 'Hinweis') => ({ x, z, floor, kind });
+const ent = (id, type, kind) => ({ id, type, kind });
 
 /**
  * Regeln je Kapitel, in Spielreihenfolge: Die erste zutreffende Regel liefert Tipp und (optional) blaues Ziel.
@@ -33,37 +34,37 @@ const RULES = {
     [(c) => !c.f.enteredStation && !c.f.airlockPowered && !c.has('energycell'), 'Die Schleuse hat keinen Strom. Hol die Energiezelle beim Versorgungsschlitten im Westen.', item('energycell', 0)],
     [(c) => !c.f.enteredStation && !c.f.airlockPowered, 'Setz die Energiezelle in den Notstromverteiler an der Ostseite der Schleuse ein (E).'],
     [(c) => !c.f.enteredStation, 'Geh in die Schleuse und zykliere sie an der Steuerung (E).'],
-    [(c) => !c.f.readInfo, 'Das Terminal am Empfang zeigt dir, wo die drei Datenfragmente liegen.'],
+    [(c) => !c.f.readInfo, 'Das Terminal am Empfang zeigt dir, wo die drei Datenfragmente liegen.', at(80, 89.4, 0, 'Terminal')],
     // Fragment 01: Labor (Sicherheitszentrale → Zugangskarte → Labor)
-    [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr && !c.f.door_security && !c.f.codeHint, 'Fürs Labor brauchst du die Zugangskarte aus der Sicherheitszentrale. Deren Code steht in Castells Nachricht am Terminal der Forschungsbüros.', at(95.4, 87.9, 0)],
+    [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr && !c.f.door_security && !c.f.codeHint, 'Fürs Labor brauchst du die Zugangskarte aus der Sicherheitszentrale. Deren Code steht in Castells Nachricht am Terminal der Forschungsbüros.', at(101.4, 80.65, 0, 'Terminal')],
     [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr && !c.f.door_security && !c.read('plaque'), 'Der Code ist der Tag, an dem die Station in Betrieb ging. Er steht auf der Gedenktafel im Empfang.', clue('plaque')],
-    [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr && !c.f.door_security, 'Code der Sicherheitszentrale: 1704 (17. April, der Tag der Inbetriebnahme).'],
+    [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr && !c.f.door_security, 'Code der Sicherheitszentrale: 1704 (17. April, der Tag der Inbetriebnahme).', at(64.4, 88.9, 0, 'Code')],
     [(c) => c.frags < 3 && !c.f.frag1 && !c.has('keycardB') && !c.f.door_labCorr, 'Nimm die Zugangskarte B aus der Sicherheitszentrale.', item('keycardB', 0)],
-    [(c) => c.frags < 3 && !c.f.frag1, 'Mit der Zugangskarte ins Labor: Fragment 01 an der Signalanalyse herunterladen.'],
+    [(c) => c.frags < 3 && !c.f.frag1, 'Mit der Zugangskarte ins Labor: Fragment 01 an der Signalanalyse herunterladen.', at(35, 93.1, 0, 'Terminal')],
     // Fragment 02: Energieanlage
     [(c) => c.frags < 3 && !c.f.door_energy && !c.has('repairtool'), 'Die Tür zur Energieanlage klemmt. Das Reparaturwerkzeug liegt in der Werkzeugausgabe.', item('repairtool', 0)],
-    [(c) => c.frags < 3 && !c.f.door_energy, 'Repariere die klemmende Tür zur Energieanlage mit dem Werkzeug (E).'],
+    [(c) => c.frags < 3 && !c.f.door_energy, 'Repariere die klemmende Tür zur Energieanlage mit dem Werkzeug (E).', at(118.9, 75.5, 0, 'Tür')],
     [(c) => c.frags < 3 && !c.f.auxPower && !c.read('checklist'), 'Die Checkliste im Generatorraum nennt die Reihenfolge der Schalter für den Hilfsgenerator.', clue('checklist')],
-    [(c) => c.frags < 3 && !c.f.auxPower, 'Leg die Generatorschalter in der Reihenfolge der Checkliste um.'],
-    [(c) => c.frags < 3 && !c.f.frag2, 'Lies Fragment 02 an der Leitstand-Konsole der Energieanlage.'],
-    [(c) => c.frags < 3 && !c.f.mainPower, 'Pumpenhalle: Im Verteilerkasten die Leitungen drehen, bis alle drei Verbraucher Strom haben. Das Wasser dort leitet Hochspannung.'],
+    [(c) => c.frags < 3 && !c.f.auxPower, 'Leg die Generatorschalter in der Reihenfolge der Checkliste um.', at(127.6, 81.2, 0, 'Schalter')],
+    [(c) => c.frags < 3 && !c.f.frag2, 'Lies Fragment 02 an der Leitstand-Konsole der Energieanlage.', at(124, 57.9, 0, 'Terminal')],
+    [(c) => c.frags < 3 && !c.f.mainPower, 'Pumpenhalle: Im Verteilerkasten die Leitungen drehen, bis alle drei Verbraucher Strom haben. Das Wasser dort leitet Hochspannung.', at(142, 95.5, 0, 'Rätsel')],
     // Fragment 03: Bohrposten T
-    [(c) => c.frags < 3 && !c.f.cavesVisited, 'Fahr mit dem Lastenlift hinunter zum Bohrposten T.'],
+    [(c) => c.frags < 3 && !c.f.cavesVisited, 'Fahr mit dem Lastenlift hinunter zum Bohrposten T.', at(144, 59, 0, 'Lift')],
     [(c) => c.frags < 3 && !c.f.fieldPowered && !c.has('energycell'), 'Die Feldstation braucht Strom: Hol die Ersatz-Energiezelle im Bohrposten.', item('energycell', 1)],
-    [(c) => c.frags < 3 && !c.f.fieldPowered, 'Bring die Energiezelle zur Feldstation in der Resonanzhöhle.'],
-    [(c) => c.frags < 3, 'Lade Fragment 03 an der Feldstation herunter.'],
-    [(c) => !c.f.signalSolved, 'Im Kontrollraum die drei Fragmente auf der Zeitachse anordnen. Die Abstände der Impulse folgen den Primzahlen 2, 3, 5, 7, 11 …'],
+    [(c) => c.frags < 3 && !c.f.fieldPowered, 'Bring die Energiezelle zur Feldstation in der Resonanzhöhle.', at(75.4, 47.5, 1, 'Feldstation')],
+    [(c) => c.frags < 3, 'Lade Fragment 03 an der Feldstation herunter.', at(75.4, 47.5, 1, 'Feldstation')],
+    [(c) => !c.f.signalSolved, 'Im Kontrollraum die drei Fragmente auf der Zeitachse anordnen. Die Abstände der Impulse folgen den Primzahlen 2, 3, 5, 7, 11 …', at(80, 62.9, 0, 'Terminal')],
   ],
   2: [
     [(c) => !c.f.deckVisited, 'Der Wartungsschacht liegt neben der Säule im Kontrollraum. Mit E hinabsteigen.'],
     [(c) => !c.f.deckPressure && !c.f.breachSealed && !c.f.ballastVisited && !c.has('sealant'), 'Der Ostgang zur Ballastkontrolle ist undicht. Mit Dichtmasse aus dem Lager dichtest du den Riss ab, sonst schnell durchlaufen.', item('sealant', 2)],
-    [(c) => !c.f.deckPressure && !c.f.breachSealed && !c.f.ballastVisited, 'Dichte den Rumpfriss im Ostgang mit der Dichtmasse ab (E), dann weiter zur Ballastkontrolle.'],
+    [(c) => !c.f.deckPressure && !c.f.breachSealed && !c.f.ballastVisited, 'Dichte den Rumpfriss im Ostgang mit der Dichtmasse ab (E), dann weiter zur Ballastkontrolle.', at(107.5, 68, 2, 'Riss')],
     [(c) => !c.f.deckPressure && !c.read('ballastManual'), 'Lies das Handbuch in der Ballastkontrolle, dann stell die Tanks ein.', clue('ballastManual')],
-    [(c) => !c.f.deckPressure, 'Ballastkontrolle: Bring alle drei Tanks auf 5. Pumpe immer vom vollsten in den leersten Tank.'],
+    [(c) => !c.f.deckPressure, 'Ballastkontrolle: Bring alle drei Tanks auf 5. Pumpe immer vom vollsten in den leersten Tank.', at(127.6, 75.6, 2, 'Rätsel')],
     [(c) => !c.f.dec_archive && !c.f.term_archive && !(c.f.mila || c.read('mila') || c.g.isRead?.('log_wrenCode')), 'Das Datenarchiv braucht eine PIN. Wren hat sie sich notiert: Sieh dir die Zeichnung in seiner Koje an.', clue('mila')],
-    [(c) => !c.f.dec_archive && !c.f.term_archive, 'PIN des Datenarchivs: 4128.'],
-    [(c) => !c.f.dec_archive, 'Lies das Archiv und entscheide, was mit den Daten geschieht.'],
-    [(c) => !c.f.dec_biofilm, 'In der Hydroponik herausfinden, woher der Biofilm kommt, und entscheiden.'],
+    [(c) => !c.f.dec_archive && !c.f.term_archive, 'PIN des Datenarchivs: 4128.', at(76, 58.4, 2, 'Code')],
+    [(c) => !c.f.dec_archive, 'Lies das Archiv und entscheide, was mit den Daten geschieht.', at(76, 58.4, 2, 'Terminal')],
+    [(c) => !c.f.dec_biofilm, 'In der Hydroponik herausfinden, woher der Biofilm kommt, und entscheiden.', at(66, 84.6, 2, 'Terminal')],
     [(c) => !c.f.ch2Done, 'Durch das Druckschott im Südgang zum Mondbecken. An der Dockkontrolle das Sonar starten.'],
   ],
   3: [
@@ -71,8 +72,8 @@ const RULES = {
     [(c) => !c.f.habVisited, 'Die Transferröhre zum Wohnmodul beginnt an der Ostseite des Mondbeckens.'],
     [(c) => c.f.podsOpen && !c.f.dec_wren, 'Schnell: Wren will mit einer Kapsel fliehen. Lauf zum Hangar hinter dem Freizeitraum und sprich mit ihm.'],
     [(c) => !c.f.dec_wren && !c.f.habPowerSet && !c.f.habBattery && !c.has('battery') && !c.f.picked_battery, 'Im Technikschacht den Notstrom verteilen. Die Ersatzbatterie aus dem Kühlraum bringt 3 kW mehr.', pick('battery')],
-    [(c) => !c.f.dec_wren && !c.f.habPowerSet, 'Notstrom: Beleuchtung aus, Krankenstation und Türen an. Mit der Ersatzbatterie reicht es zusätzlich für den Funkraum.'],
-    [(c) => !c.f.dec_wren && c.has('battery') && !c.f.habBattery, 'Setz die Ersatzbatterie in der Notstromverteilung im Technikschacht ein.'],
+    [(c) => !c.f.dec_wren && !c.f.habPowerSet, 'Notstrom: Beleuchtung aus, Krankenstation und Türen an. Mit der Ersatzbatterie reicht es zusätzlich für den Funkraum.', at(82, 106.9, 3, 'Rätsel')],
+    [(c) => !c.f.dec_wren && c.has('battery') && !c.f.habBattery, 'Setz die Ersatzbatterie in der Notstromverteilung im Technikschacht ein.', at(82, 106.9, 3, 'Verteiler')],
     [(c) => !c.f.dec_wren, 'Der Tracker (rechts) zeigt die Besatzung. Licht und Lärm locken sie an, ein Lichtimpuls (Q) lässt sie erstarren. Danach Krankenstation, Kabine Wren und Funkraum.'],
   ],
   4: [
@@ -190,7 +191,7 @@ function resolve(g, to) {
     }
     return best ? { x: best.pos.x, z: best.pos.z, floor: best.floor } : null;
   }
-  const e = g.entityById(to.id);
+  const e = to.type ? g.entities.find((x) => x.id === to.id && x.spec?.type === to.type) : g.entityById(to.id);
   if (!e) return null;
   if (e.taken && (e.taken() || !e.interactive)) return null;
   return { x: e.pos.x, z: e.pos.z, floor: e.floor };
@@ -211,9 +212,14 @@ export function helpState(g) {
     try { ok = when(c); } catch (e) { ok = false; }
     if (!ok) continue;
     const pos = resolve(g, to);
-    return { tip, target: pos ? { ...pos, kind: to.kind } : null };
+    // Ohne eigenes Ziel (oder wenn es schon erledigt ist) zeigt Blau auf das aktuelle Missionsziel,
+    // damit die Hilfe nie verschwindet.
+    const m = g.mission.state.marker;
+    const fallback = m ? { x: m.x, z: m.z, floor: m.floor ?? 0, kind: 'Ziel' } : null;
+    return { tip, target: pos ? { ...pos, kind: to.kind } : fallback, fallback };
   }
-  return null;
+  const m = g.mission.state.marker;
+  return m ? { tip: null, target: { x: m.x, z: m.z, floor: m.floor ?? 0, kind: 'Ziel' } } : null;
 }
 
 /** Gestufte Tipps für die Rätsel (letzter Eintrag = Lösung, wo sie feststeht). */

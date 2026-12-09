@@ -371,8 +371,14 @@ export function makeSignTexture(lines, o = {}) {
   const x = o.align === 'left' ? 28 : w / 2;
   const sizes = o.sizes || [h * 0.42, h * 0.2];
   let y = lines.length === 1 ? h / 2 : h * 0.38;
+  // Platz innerhalb des Rahmens: Text wird verkleinert, bis er hineinpasst
+  const room = w - (o.border === false ? 24 : 44) - (o.align === 'left' ? 16 : 0);
   lines.forEach((t, i) => {
-    g.font = `${i === 0 ? 700 : 500} ${sizes[Math.min(i, sizes.length - 1)]}px Oxanium, "Barlow", "Segoe UI", sans-serif`;
+    let size = sizes[Math.min(i, sizes.length - 1)];
+    const font = (s) => `${i === 0 ? 700 : 500} ${s}px Oxanium, "Barlow", "Segoe UI", sans-serif`;
+    g.font = font(size);
+    const tw = g.measureText(t).width;
+    if (tw > room) { size = Math.max(8, Math.floor(size * room / tw)); g.font = font(size); }
     g.fillText(t, x, y);
     y += sizes[Math.min(i, sizes.length - 1)] * 0.62 + sizes[Math.min(i + 1, sizes.length - 1)] * 0.62;
   });

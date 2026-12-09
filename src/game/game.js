@@ -1685,10 +1685,12 @@ export class Game {
     if (this.helpT <= 0 || !this.helpCache) { this.helpT = 8; this.helpCache = helpState(this) || { tip: null, target: null }; }
     const h = this.helpCache, p = this.player;
     let help = null, helpBearing = null;
-    if (h.target && h.target.floor === p.floor) {
-      const r = this.projectMarker(h.target, 1.6);
+    // Liegt das Ziel auf einer anderen Ebene, führt Blau zum Missionsziel (Lift, Schacht …) dieser Ebene.
+    const t = h.target && h.target.floor !== p.floor && h.fallback?.floor === p.floor ? h.fallback : h.target;
+    if (t && t.floor === p.floor) {
+      const r = this.projectMarker(t, 1.6);
       helpBearing = r.bearing;
-      if (r.marker) help = { ...r.marker, kind: h.target.kind };
+      if (r.marker) help = { ...r.marker, kind: t.kind };
     }
     return { tip: h.tip, marker: help, bearing: helpBearing };
   }
@@ -1707,7 +1709,7 @@ export class Game {
     const help = this.helpHud();
     // Liegen gelbe und blaue Markierung fast aufeinander, reicht die blaue.
     if (marker && help?.marker) {
-      const t = this.helpCache?.target;
+      const hc = this.helpCache, t = hc?.target && hc.target.floor !== p.floor && hc.fallback ? hc.fallback : hc?.target;
       if (t && Math.hypot(m.marker.x - t.x, m.marker.z - t.z) < 2.5) marker = null;
     }
     let prompt = null, scanPrompt = null;
